@@ -134,7 +134,6 @@ class MainActivity : ComponentActivity() {
       child.background = if(active) panel(0xFF713BC2.toInt(),14) else null
      }
      currentMode = name
-     overlay.magicEnabled = name == "MAGIC"
      if (name == "GAME") {
       gameScore = 0
       gameTargetIndex = 0
