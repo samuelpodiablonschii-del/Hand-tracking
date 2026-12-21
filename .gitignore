@@ -3,4 +3,6 @@
 local.properties
 **/build/
 **/.cxx/
-*.iml
+third_party/mediapipe/
+app/src/main/jniLibs/
+app/src/main/assets/hand_landmarker.task

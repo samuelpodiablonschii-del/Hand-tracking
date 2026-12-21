@@ -1,27 +1,11 @@
-# Hand Tracking
+# Hand Tracking — native C++ and TRG
 
-An Android hand-tracking platform with a shared live tracking engine and modular experiences.
+Android-only app. Application logic and tracking are C++17; TRG defines the app title and mode catalogue. No Kotlin or Java source files are used. Android's built-in NativeActivity is the entry point, and camera permission is requested from C++ through JNI.
 
-## Planned modules
+Modes: Anime Gestures (pose recognition and sequences), Hand Gaming (index-finger target game), Gesture Control (swipe navigation), Tracking Studio (two-hand 21-point skeleton), Magic Effects (fingertip trails), and Custom Gestures (record and compare a saved pose).
 
-- **Anime Gestures** — recognize hand signs and multi-step gesture sequences.
-- **Hand Gaming** — map live hand movement to game controls.
-- **Gesture Control** — use gestures to control app actions.
-- **Tracking Studio** — inspect both hands and their 21 landmarks.
-- **Magic Effects** — render visual effects anchored to tracked hands.
-- **Custom Gestures** — record, label, and replay custom gesture patterns.
+The native pipeline uses Android NDK Camera2, MediaPipe Tasks C API Hand Landmarker, OpenGL ES, and the project's real C++ TRGVM bytecode runtime. It is configured for two hands and CPU inference.
 
-## Architecture
+Build requirements: Android Studio, Android SDK, JDK 17+, Android NDK 27.x, CMake 3.22.1, Git, and Bazel/Bazelisk. Set ANDROID_HOME and ANDROID_NDK_HOME. The first Gradle build runs build-mediapipe.bat (Windows) or build-mediapipe.sh (Linux/macOS), checks out MediaPipe v0.10.35, builds the arm64 C API library, copies its C headers, and downloads the official hand_landmarker.task model. Later builds reuse those files.
 
-- Kotlin + CameraX for Android lifecycle, camera frames, and app UI.
-- MediaPipe Tasks Vision Hand Landmarker for real-time two-hand landmark detection.
-- C++ via JNI for gesture classification and sequence processing.
-- One tracking pipeline shared by all modes.
-
-## Build requirements
-
-- Android Studio with JDK 17+
-- Android SDK (compile SDK configured by the project)
-- Android NDK and CMake (for the native C++ engine)
-
-The initial implementation targets Android only. Camera permission is requested at runtime; camera frames are processed on-device.
+The app targets arm64-v8a Android devices. MediaPipe C API is configured for CPU mode. No APK build or physical-device test is claimed from this session; the Android NDK and a camera device were not available here. The first local build must be checked in Android Studio.

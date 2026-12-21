@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.trg.handtracking'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.trg.handtracking'
+        minSdk 28
+        targetSdk 35
+        versionCode 2
+        versionName '2.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { cppFlags '-std=c++17 -O2' } }
+    }
+    buildTypes { debug { minifyEnabled false }; release { minifyEnabled false } }
+    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
+    sourceSets { main { assets.srcDirs = ['src/main/assets']; jniLibs.srcDirs = ['src/main/jniLibs'] } }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}
+tasks.register('prepareNativeVision') {
+    doLast {
+        if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+            exec { commandLine 'cmd', '/c', 'build-mediapipe.bat' }
+        } else {
+            exec { commandLine 'bash', 'build-mediapipe.sh' }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn('prepareNativeVision') }
