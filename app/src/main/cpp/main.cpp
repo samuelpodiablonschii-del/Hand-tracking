@@ -136,7 +136,7 @@ static void render(App&a){
  // Camera preview fills the main canvas; a dark tint keeps the interface legible.
  const int navH=unit*58,headerH=unit*45,contentTop=headerH+unit*7,contentBottom=h-navH-unit*8;
  if(!frame.empty()&&iw>0&&ih>0){
-  for(int y=contentTop;y<contentBottom;y++){int sy=(y-contentTop)*ih/std::max(1,contentBottom-contentTop);for(int x=0;x<w;x++){int sx=x*iw/w;size_t p=((size_t)sy*iw+sx)*3;uint8_t rr=frame[p],gg=frame[p+1],bb=frame[p+2];pixel(b,x,y,rgba((uint8_t)(rr*.48f),(uint8_t)(gg*.43f),(uint8_t)(bb*.58f)));}}
+  for(int y=contentTop;y<contentBottom;y++){int sy=(y-contentTop)*ih/std::max(1,contentBottom-contentTop);for(int x=0;x<w;x++){int sx=x*iw/w;size_t p=((size_t)sy*iw+sx)*3;uint8_t rr=frame[p],gg=frame[p+1],bb=frame[p+2];pixel(b,x,y,rgba(rr,gg,bb));}}
  }else{
   for(int y=contentTop;y<contentBottom;y+=unit*5)box(b,0,y,w,unit,rgba(17,12,30));
  }
