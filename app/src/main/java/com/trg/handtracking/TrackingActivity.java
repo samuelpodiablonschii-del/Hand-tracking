@@ -64,7 +64,7 @@ public final class TrackingActivity extends NativeActivity {
         try {
             BaseOptions base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build();
             HandLandmarker.HandLandmarkerOptions options = HandLandmarker.HandLandmarkerOptions.builder()
-                    .setBaseOptions(base).setRunningMode(RunningMode.VIDEO).setNumHands(2)
+                    .setBaseOptions(base).setRunningMode(RunningMode.VIDEO).setNumHands(1)
                     .build();
             landmarker = HandLandmarker.createFromOptions(this, options);
             cameraThread = new HandlerThread("TRG-Camera");
@@ -89,7 +89,7 @@ public final class TrackingActivity extends NativeActivity {
             }
         }
         if (selected == null) return;
-        imageReader = ImageReader.newInstance(480, 360, ImageFormat.YUV_420_888, 2);
+        imageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 2);
         imageReader.setOnImageAvailableListener(this::onImage, cameraHandler);
         manager.openCamera(selected, new CameraDevice.StateCallback() {
             @Override public void onOpened(CameraDevice value) {
@@ -121,7 +121,7 @@ public final class TrackingActivity extends NativeActivity {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
         long frameTime = SystemClock.elapsedRealtime();
-        if (frameTime - lastFrameAt < 66L) { image.close(); return; }
+        if (frameTime - lastFrameAt < 100L) { image.close(); return; }
         lastFrameAt = frameTime;
         Bitmap bitmap = null;
         MPImage mpImage = null;
