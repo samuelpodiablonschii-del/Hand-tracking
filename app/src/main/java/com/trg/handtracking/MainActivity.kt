@@ -377,6 +377,8 @@ private class HandOverlay(context: android.content.Context) : View(context) {
  private val glow = Paint(3).apply { color=0xAA9B55F5.toInt() }
  private val joint = Paint(3).apply { color=Color.WHITE }
  private val ring = Paint(3).apply { color=0xCCDBB7FF.toInt(); style=Paint.Style.STROKE; strokeWidth=2f*density }
+ private val trailPaint = Paint(3).apply { style=Paint.Style.STROKE; strokeCap=Paint.Cap.ROUND }
+ private val fingertipTrails = Array(10) { mutableListOf<Pair<Float,Float>>() }
  private val fingerColors = intArrayOf(
   0xFFFFC56E.toInt(), 0xFF61D8FF.toInt(), 0xFFB88CFF.toInt(),
   0xFFFF83B7.toInt(), 0xFF7BE7B0.toInt()
@@ -428,6 +430,23 @@ private class HandOverlay(context: android.content.Context) : View(context) {
     }
    }
    if(magicEnabled) {
+    // Persistent light trails make every fingertip feel connected to the live camera motion.
+    val tipIds=intArrayOf(4,8,12,16,20)
+    for((tipIndex,tip) in tipIds.withIndex()) {
+     val history=fingertipTrails[(handIndex*5+tipIndex).coerceIn(0,9)]
+     history.add(x(tip) to y(tip))
+     while(history.size>11) history.removeAt(0)
+     for(segment in 1 until history.size) {
+      val fade=segment.toFloat()/history.size
+      trailPaint.color=if(tipIndex%2==0) 0xFFFFC56E.toInt() else 0xFF75DFFF.toInt()
+      trailPaint.alpha=(fade*210f).toInt()
+      trailPaint.strokeWidth=(1.5f+fade*5f)*density
+      val previous=history[segment-1]; val current=history[segment]
+      canvas.drawLine(previous.first,previous.second,current.first,current.second,trailPaint)
+     }
+     glow.alpha=210
+     canvas.drawCircle(x(tip),y(tip),(5f+2f*kotlin.math.sin(phase*Math.PI*2.0).toFloat())*density,glow)
+    }
     val maxRadius=(48f+phase*76f)*density
     val centerX=(x(5)+x(9)+x(13)+x(17))*0.25f
     val centerY=(y(5)+y(9)+y(13)+y(17))*0.25f
