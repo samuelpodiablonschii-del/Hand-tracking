@@ -61,9 +61,7 @@ public final class TrackingActivity extends NativeActivity {
         try {
             BaseOptions base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build();
             HandLandmarker.HandLandmarkerOptions options = HandLandmarker.HandLandmarkerOptions.builder()
-                    .setBaseOptions(base).setRunningMode(RunningMode.LIVE_STREAM).setNumHands(2)
-                    .setResultListener(this::onResult)
-                    .setErrorListener(error -> { })
+                    .setBaseOptions(base).setRunningMode(RunningMode.VIDEO).setNumHands(2)
                     .build();
             landmarker = HandLandmarker.createFromOptions(this, options);
             cameraThread = new HandlerThread("TRG-Camera");
@@ -130,7 +128,8 @@ public final class TrackingActivity extends NativeActivity {
             bitmap.getPixels(argb, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
             nativeOnFrame(argb, bitmap.getWidth(), bitmap.getHeight());
             MPImage mpImage = new BitmapImageBuilder(bitmap).build();
-            landmarker.detectAsync(mpImage, SystemClock.uptimeMillis());
+            HandLandmarkerResult result = landmarker.detectForVideo(mpImage, SystemClock.uptimeMillis());
+            onResult(result);
         } catch (Exception ignored) {
         } finally {
             image.close();
@@ -163,8 +162,7 @@ public final class TrackingActivity extends NativeActivity {
 
     private static int clamp(int value) { return Math.max(0, Math.min(255, value)); }
 
-    private void onResult(HandLandmarkerResult result, MPImage input) {
-        try {
+    private void onResult(HandLandmarkerResult result) {
             List<List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> hands = result.landmarks();
             int count = Math.min(2, hands.size());
             float[] coordinates = new float[count * 63];
@@ -178,9 +176,6 @@ public final class TrackingActivity extends NativeActivity {
                 }
             }
             nativeOnLandmarks(coordinates, count);
-        } finally {
-            input.close();
-        }
     }
 
     private void closeTracking() {
