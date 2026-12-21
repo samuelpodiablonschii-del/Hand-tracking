@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.SurfaceTexture;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
@@ -22,8 +21,6 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
-import android.view.Surface;
-import android.view.TextureView;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -51,8 +48,6 @@ public final class TrackingActivity extends NativeActivity {
     private HandLandmarker landmarker;
     private volatile boolean closing;
     private long lastFrameAt;
-    private TextureView previewView;
-    private Surface previewSurface;
     private int cameraFacing = CameraCharacteristics.LENS_FACING_FRONT;
     private boolean trackingInitialised;
 
@@ -84,7 +79,7 @@ public final class TrackingActivity extends NativeActivity {
             cameraThread.start();
             cameraHandler = new Handler(cameraThread.getLooper());
             trackingInitialised = true;
-            if (previewView.isAvailable()) openCamera();
+            openCamera();
         } catch (Exception error) {
             Log.e("TRGTracking", "Unable to initialise hand tracking", error);
             closeTracking();
@@ -94,8 +89,6 @@ public final class TrackingActivity extends NativeActivity {
 
     private void buildCameraUi() {
         FrameLayout root = new FrameLayout(this);
-        previewView = new TextureView(this);
-        root.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
         FrameLayout controls = new FrameLayout(this);
         root.addView(controls, new FrameLayout.LayoutParams(-1, -1));
 
@@ -122,18 +115,6 @@ public final class TrackingActivity extends NativeActivity {
         flipParams.setMargins(16, 16, 20, 28);
         controls.addView(flip, flipParams);
         flip.setOnClickListener(v -> switchCamera());
-
-        previewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-                if (trackingInitialised && !closing) openCamera();
-            }
-            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {}
-            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-                if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
-                return true;
-            }
-            @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
-        });
         addContentView(root, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -142,19 +123,18 @@ public final class TrackingActivity extends NativeActivity {
         cameraFacing = cameraFacing == CameraCharacteristics.LENS_FACING_FRONT
                 ? CameraCharacteristics.LENS_FACING_BACK : CameraCharacteristics.LENS_FACING_FRONT;
         cameraHandler.post(() -> {
-            try {
-                if (session != null) { session.close(); session = null; }
-                if (camera != null) { camera.close(); camera = null; }
-                if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
-                openCamera();
-            } catch (Exception error) {
-                Log.e("TRGTracking", "Unable to switch camera", error);
-            }
+            if (session != null) { session.close(); session = null; }
+            CameraDevice old = camera;
+            camera = null;
+            if (old != null) old.close();
+            cameraHandler.postDelayed(() -> {
+                if (!closing) openCamera();
+            }, 350L);
         });
     }
 
     private void openCamera() {
-        if (closing || cameraHandler == null || !previewView.isAvailable()) return;
+        if (closing || cameraHandler == null || camera != null) return;
         try {
             CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
             String selected = null;
@@ -167,42 +147,41 @@ public final class TrackingActivity extends NativeActivity {
                 return;
             }
             if (imageReader == null) {
-                imageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 2);
+                imageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 3);
                 imageReader.setOnImageAvailableListener(this::onImage, cameraHandler);
             }
-            SurfaceTexture texture = previewView.getSurfaceTexture();
-            if (texture == null) return;
-            texture.setDefaultBufferSize(1280, 960);
-            previewSurface = new Surface(texture);
-            final Surface displaySurface = previewSurface;
-            manager.openCamera(selected, new CameraDevice.StateCallback() {
+            final String cameraId = selected;
+            manager.openCamera(cameraId, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice value) {
-                    if (closing || displaySurface != previewSurface) { value.close(); return; }
+                    if (closing) { value.close(); return; }
                     camera = value;
                     try {
-                        value.createCaptureSession(Arrays.asList(displaySurface, imageReader.getSurface()),
+                        value.createCaptureSession(Arrays.asList(imageReader.getSurface()),
                                 new CameraCaptureSession.StateCallback() {
                                     @Override public void onConfigured(CameraCaptureSession configured) {
-                                        if (closing || displaySurface != previewSurface) { configured.close(); return; }
+                                        if (closing || camera != value) { configured.close(); return; }
                                         session = configured;
                                         try {
-                                            CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                                            request.addTarget(displaySurface);
+                                            CaptureRequest.Builder request = value.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
                                             request.addTarget(imageReader.getSurface());
-                                            request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+                                            request.set(CaptureRequest.CONTROL_AF_MODE,
+                                                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
                                             configured.setRepeatingRequest(request.build(), null, cameraHandler);
+                                            Log.i("TRGTracking", "Camera frames streaming to native renderer");
                                         } catch (Exception error) {
-                                            Log.e("TRGTracking", "Unable to start camera preview", error);
+                                            Log.e("TRGTracking", "Unable to start camera frame stream", error);
                                             configured.close();
+                                            value.close();
                                         }
                                     }
                                     @Override public void onConfigureFailed(CameraCaptureSession failed) {
-                                        Log.e("TRGTracking", "Camera preview configuration failed");
+                                        Log.e("TRGTracking", "Camera frame session configuration failed");
                                         failed.close();
+                                        value.close();
                                     }
                                 }, cameraHandler);
                     } catch (Exception error) {
-                        Log.e("TRGTracking", "Unable to create camera session", error);
+                        Log.e("TRGTracking", "Unable to create camera frame session", error);
                         value.close();
                     }
                 }
@@ -307,7 +286,6 @@ public final class TrackingActivity extends NativeActivity {
                 if (session != null) { session.close(); session = null; }
                 if (camera != null) { camera.close(); camera = null; }
                 if (imageReader != null) { imageReader.close(); imageReader = null; }
-                if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
                 if (landmarker != null) { landmarker.close(); landmarker = null; }
             } catch (Exception error) {
                 Log.e("TRGTracking", "Camera shutdown failed", error);
