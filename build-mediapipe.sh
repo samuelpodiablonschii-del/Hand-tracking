@@ -31,7 +31,7 @@ PYTHON_BIN="$(command -v python3 || command -v python || true)"
 export PYTHON_BIN_PATH="$PYTHON_BIN"
 
 # TensorFlow's repository rule reads these values while Bazel resolves
-# external repositories, so pass them explicitly with --repo_env below.
+# external repositories, so pass them as build options after the build command.
 PYTHON_VERSION="$("$PYTHON_BIN" -c 'import sys; print("{}.{}".format(sys.version_info.major, sys.version_info.minor))')"
 [[ "$PYTHON_VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || {
   echo "Could not determine Python's major.minor version."
@@ -98,7 +98,7 @@ fi
 
 mkdir -p "$(dirname "$MP_LIB")" "$(dirname "$MODEL")"
 pushd "$MP_DIR" >/dev/null
-"${BAZEL_CMD[@]}" "${BAZEL_STARTUP[@]}" --batch "${BAZEL_REPO_ENV[@]}" build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
+"${BAZEL_CMD[@]}" "${BAZEL_STARTUP[@]}" --batch build "${BAZEL_REPO_ENV[@]}" -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
 cp bazel-bin/mediapipe/tasks/c/vision/hand_landmarker/libhand_landmarker.so "../../$MP_LIB"
 mkdir -p ../../app/src/main/cpp/third_party/mediapipe/tasks
 cp -R mediapipe/tasks/c ../../app/src/main/cpp/third_party/mediapipe/tasks/
