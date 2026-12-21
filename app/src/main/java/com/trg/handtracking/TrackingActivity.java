@@ -116,22 +116,29 @@ public final class TrackingActivity extends NativeActivity {
     private void onImage(ImageReader reader) {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
+        Bitmap bitmap = null;
+        MPImage mpImage = null;
         try {
             Bitmap source = yuvToBitmap(image);
-            if (source == null || landmarker == null || closing) return;
+            if (source == null || landmarker == null || closing) {
+                if (source != null) source.recycle();
+                return;
+            }
             android.graphics.Matrix transform = new android.graphics.Matrix();
             transform.postRotate(90.0f);
             transform.postScale(-1.0f, 1.0f);
-            Bitmap bitmap = Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), transform, true);
+            bitmap = Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), transform, true);
             source.recycle();
             int[] argb = new int[bitmap.getWidth() * bitmap.getHeight()];
             bitmap.getPixels(argb, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
             nativeOnFrame(argb, bitmap.getWidth(), bitmap.getHeight());
-            MPImage mpImage = new BitmapImageBuilder(bitmap).build();
+            mpImage = new BitmapImageBuilder(bitmap).build();
             HandLandmarkerResult result = landmarker.detectForVideo(mpImage, SystemClock.uptimeMillis());
             onResult(result);
         } catch (Exception ignored) {
         } finally {
+            if (mpImage != null) mpImage.close();
+            if (bitmap != null) bitmap.recycle();
             image.close();
         }
     }
