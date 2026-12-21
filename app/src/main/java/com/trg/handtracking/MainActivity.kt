@@ -354,10 +354,10 @@ private class HandOverlay(context: android.content.Context) : View(context) {
  private val edges = arrayOf(
   intArrayOf(0,1,0),intArrayOf(1,2,0),intArrayOf(2,3,0),intArrayOf(3,4,0),
   intArrayOf(0,5,1),intArrayOf(5,6,1),intArrayOf(6,7,1),intArrayOf(7,8,1),
-  intArrayOf(0,9,2),intArrayOf(9,10,2),intArrayOf(10,11,2),intArrayOf(11,12,2),
-  intArrayOf(0,13,3),intArrayOf(13,14,3),intArrayOf(14,15,3),intArrayOf(15,16,3),
-  intArrayOf(0,17,4),intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
-  intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5)
+  intArrayOf(9,10,2),intArrayOf(10,11,2),intArrayOf(11,12,2),
+  intArrayOf(13,14,3),intArrayOf(14,15,3),intArrayOf(15,16,3),
+  intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
+  intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5),intArrayOf(0,17,5)
  )
  override fun onDraw(canvas: Canvas) {
   super.onDraw(canvas)
