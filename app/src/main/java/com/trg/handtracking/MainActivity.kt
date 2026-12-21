@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
  private var stableLabel = ""
  private var gameScore = 0
  private var gameTargetIndex = 0
- private val studioPoseLabels = linkedSetOf<String>()
+ private val studioPoses = linkedMapOf<String, FloatArray>()
  private var lastAcceptedGameLabel = ""
  private var previousWristX = Float.NaN
  private var previousWristTime = 0L
@@ -250,8 +250,9 @@ class MainActivity : ComponentActivity() {
    } else {
     val elapsed = now-previousWristTime
     val dx = x-previousWristX
-    if (elapsed >= 220L && elapsed <= 800L && kotlin.math.abs(dx) > 0.18f) {
-     swipe = if(dx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
+    val screenDx = if(front) -dx else dx
+    if (elapsed >= 220L && elapsed <= 800L && kotlin.math.abs(screenDx) > 0.18f) {
+     swipe = if(screenDx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
      previousWristX = x
      previousWristTime = now
     } else if (elapsed > 800) {
@@ -293,9 +294,9 @@ class MainActivity : ComponentActivity() {
       status.text = if(swipe.isNotEmpty()) "SWIPE DETECTED" else "MOVE YOUR HAND LEFT OR RIGHT"
      }
      "STUDIO" -> {
-      if(stableLabel.isNotEmpty()) studioPoseLabels.add(stableLabel)
-      result.text = if(stableLabel.isNotEmpty()) "POSE: " + stableLabel else "HOLD A CLEAR POSE"
-      status.text = "POSE STUDIO • " + studioPoseLabels.size + " POSES CAPTURED"
+      if(stableLabel.isNotEmpty() && points.isNotEmpty()) studioPoses[stableLabel] = points[0].copyOf()
+      result.text = if(stableLabel.isNotEmpty()) "SAVED: " + stableLabel else "HOLD A CLEAR POSE"
+      status.text = "POSE LIBRARY • " + studioPoses.size + " SAVED IN THIS SESSION"
      }
      "MAGIC" -> {
       result.text = when(stableLabel) {
