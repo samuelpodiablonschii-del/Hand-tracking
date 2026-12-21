@@ -40,8 +40,11 @@ std::string classifyHand(const HandPose& h) {
     const float thumbTipToIndexBase=dist(h.points[4],h.points[5]);
     const float thumbTipToWrist=dist(h.points[4],h.points[0]);
     const float thumbJointToWrist=dist(h.points[3],h.points[0]);
-    const bool thumbOpen=thumbTipToIndexBase>palmWidth*0.78f &&
-                         thumbTipToWrist>thumbJointToWrist*1.08f;
+    const bool thumbJointsExtended=angle(h.points[1],h.points[2],h.points[3])>132.0f &&
+                                   angle(h.points[2],h.points[3],h.points[4])>138.0f;
+    const bool thumbOpen=thumbJointsExtended &&
+                         thumbTipToIndexBase>palmWidth*0.78f &&
+                         thumbTipToWrist>thumbJointToWrist*1.06f;
     const bool thumbTouchesIndex=dist(h.points[4],h.points[8])<palmWidth*0.42f;
 
     // Recognise the most specific poses before broad shapes.
