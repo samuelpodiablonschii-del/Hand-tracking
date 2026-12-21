@@ -111,8 +111,8 @@ static void drawText(ANativeWindow_Buffer&b,int x,int y,const std::string&s,int 
 static void render(App&a){
  if(!a.native->window)return;ANativeWindow_Buffer b{};if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
  box(b,0,0,b.width,b.height,rgba(13,13,22));
- std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;std::vector<Particle> trails;std::vector<Mode> modes;std::string status,title,sequence;int mode=0,score=0;bool recording=false,customReady=false;HandPose customPose;
- {std::lock_guard<std::mutex>l(a.mutex);if(a.imageReady){frame=a.rgb;iw=a.imageW;ih=a.imageH;}hands=a.hands;trails=a.trails;modes=a.modes;status=a.status;title=a.title;sequence=a.sequence;mode=a.mode;score=a.score;recording=a.recording;customReady=a.customReady;customPose=a.customPose;}
+ std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;std::vector<Particle> trails;std::vector<Mode> modes;std::string status,title,sequence;int mode=0,score=0;bool recording=false,customReady=false;HandPose customPose;float targetX=.5f,targetY=.45f;
+ {std::lock_guard<std::mutex>l(a.mutex);if(a.imageReady){frame=a.rgb;iw=a.imageW;ih=a.imageH;}hands=a.hands;trails=a.trails;modes=a.modes;status=a.status;title=a.title;sequence=a.sequence;mode=a.mode;score=a.score;recording=a.recording;customReady=a.customReady;customPose=a.customPose;targetX=a.targetX;targetY=a.targetY;}
  if(!frame.empty()&&iw>0&&ih>0){for(int y=0;y<b.height;y++){int sy=y*ih/b.height;for(int x=0;x<b.width;x++){int sx=x*iw/b.width;size_t p=((size_t)sy*iw+sx)*3;pixel(b,x,y,rgba(frame[p],frame[p+1],frame[p+2]));}}}
  const uint32_t purple=rgba(184,143,255),white=rgba(255,255,255),dark=rgba(16,12,28,220);
  const int scale=std::max(1,b.width/650);
@@ -125,7 +125,7 @@ static void render(App&a){
  std::string gesture=hands.empty()?"NO HANDS":hands[0].label;if(hands.size()>1)gesture+=" + "+hands[1].label;if(mode==5&&customReady&&!hands.empty()&&handSimilarity(customPose,hands[0])>.91f)gesture="CUSTOM MATCH";
  box(b,scale*6,scale*62,b.width-scale*12,scale*28,dark);drawText(b,scale*12,scale*72,gesture,scale,white);
  if(mode==0&&!sequence.empty())drawText(b,scale*12,scale*104,sequence,scale,purple);
- if(mode==1){disk(b,(int)(a.targetX*b.width),(int)(a.targetY*b.height),scale*9,rgba(255,80,120));drawText(b,scale*12,scale*104,"SCORE "+std::to_string(score),scale,white);}
+ if(mode==1){disk(b,(int)(targetX*b.width),(int)(targetY*b.height),scale*9,rgba(255,80,120));drawText(b,scale*12,scale*104,"SCORE "+std::to_string(score),scale,white);}
  if(mode==4)for(auto&p:trails)disk(b,(int)(p.x*b.width),(int)(p.y*b.height),std::max(1,(int)(scale*4*p.life)),rgba(255,140,255));
  if(mode==5){int by=(int)(b.height*.085f);box(b,(int)(b.width*.70f),by,(int)(b.width*.27f),(int)(b.height*.045f),rgba(90,45,145));drawText(b,(int)(b.width*.72f),by+scale*8,recording?"HOLD POSE":"RECORD",scale,white);}
  const int margin=scale*7,gap=scale*4,bw=(b.width-margin*2-gap*2)/3,bh=scale*27;
