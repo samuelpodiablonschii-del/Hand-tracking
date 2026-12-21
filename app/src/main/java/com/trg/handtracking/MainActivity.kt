@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
  private var stableLabel = ""
  private var gameScore = 0
  private var gameTargetIndex = 0
+ private var gameStartedAt = 0L
+ private var gameActive = false
  private val studioPoses = linkedMapOf<String, FloatArray>()
  private var lastAcceptedGameLabel = ""
  private var previousWristX = Float.NaN
@@ -136,6 +138,8 @@ class MainActivity : ComponentActivity() {
      if (name == "GAME") {
       gameScore = 0
       gameTargetIndex = 0
+      gameStartedAt = SystemClock.uptimeMillis()
+      gameActive = true
       lastAcceptedGameLabel = ""
       result.text = "SHOW: " + gameTargets[gameTargetIndex]
       status.text = "GAME • SCORE 0"
@@ -208,13 +212,14 @@ class MainActivity : ComponentActivity() {
    val now = SystemClock.uptimeMillis()
    val frameTime = timestamp.updateAndGet { previous -> maxOf(now,previous+1L) }
    val detected = tracker!!.detectForVideo(mpImage,rotation,frameTime)
-   publish(detected)
+   val rotated = proxy.imageInfo.rotationDegrees % 180 != 0
+   publish(detected, if(rotated) proxy.height else proxy.width, if(rotated) proxy.width else proxy.height)
   } catch(e: Exception) {
    runOnUiThread { status.text = "TRACKING ERROR"; result.text = e.message ?: "FRAME ERROR" }
   } finally { mpImage?.close(); proxy.close() }
  }
 
- private fun publish(detected: HandLandmarkerResult) {
+ private fun publish(detected: HandLandmarkerResult, sourceWidth: Int, sourceHeight: Int) {
   val points = ArrayList<FloatArray>()
   val labels = ArrayList<String>()
   for(hand in detected.landmarks()) {
@@ -264,7 +269,7 @@ class MainActivity : ComponentActivity() {
 
   runOnUiThread {
    if(isFinishing || isDestroyed) return@runOnUiThread
-   overlay.hands = points
+   overlay.updateHands(points, sourceWidth, sourceHeight)
    overlay.magicEnabled = currentMode == "MAGIC"
    overlay.magicGesture = stableLabel
    overlay.invalidate()
@@ -280,14 +285,16 @@ class MainActivity : ComponentActivity() {
       status.text = "SIGN RECOGNITION • " + labels.size + " HAND(S)"
      }
      "GAME" -> {
-      if(stableLabel.isNotEmpty() && stableLabel == gameTargets[gameTargetIndex] && stableLabel != lastAcceptedGameLabel) {
+      val secondsLeft = (45L - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
+      if(secondsLeft == 0L) gameActive = false
+      if(gameActive && stableLabel.isNotEmpty() && stableLabel == gameTargets[gameTargetIndex] && stableLabel != lastAcceptedGameLabel) {
        gameScore++
        lastAcceptedGameLabel = stableLabel
        gameTargetIndex = (gameTargetIndex + 1) % gameTargets.size
       }
       if(stableLabel != gameTargets[gameTargetIndex]) lastAcceptedGameLabel = ""
-      result.text = "SHOW: " + gameTargets[gameTargetIndex]
-      status.text = "SCORE $gameScore • DETECTED: $label"
+      result.text = if(gameActive) "SHOW: " + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
+      status.text = if(gameActive) "SCORE $gameScore • ${secondsLeft}s LEFT • DETECTED: $label" else "ROUND COMPLETE • SCORE $gameScore"
      }
      "SWIPE" -> {
       result.text = if(swipe.isNotEmpty()) swipe else label
@@ -339,6 +346,8 @@ class MainActivity : ComponentActivity() {
 
 private class HandOverlay(context: android.content.Context) : View(context) {
  var hands: List<FloatArray> = emptyList()
+ private var sourceWidth = 0
+ private var sourceHeight = 0
  var mirrored = true
  var magicEnabled = false
  var magicGesture = ""
@@ -360,12 +369,31 @@ private class HandOverlay(context: android.content.Context) : View(context) {
   intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
   intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5),intArrayOf(0,17,5)
  )
+ fun updateHands(next: List<FloatArray>, frameWidth: Int, frameHeight: Int) {
+  sourceWidth = frameWidth
+  sourceHeight = frameHeight
+  hands = next.mapIndexed { index, incoming ->
+   val old = hands.getOrNull(index)
+   if(old != null && old.size == incoming.size) FloatArray(incoming.size) { i -> old[i]*0.32f + incoming[i]*0.68f }
+   else incoming.copyOf()
+  }
+ }
+
  override fun onDraw(canvas: Canvas) {
   super.onDraw(canvas)
   val phase = (SystemClock.uptimeMillis()%1400L)/1400f
+  val viewAspect = if(height > 0) width.toFloat()/height else 1f
+  val imageAspect = if(sourceHeight > 0) sourceWidth.toFloat()/sourceHeight else viewAspect
+  val cropX = if(imageAspect > viewAspect) (1f-viewAspect/imageAspect)/2f else 0f
+  val cropY = if(imageAspect < viewAspect) (1f-imageAspect/viewAspect)/2f else 0f
+  val visibleW = (1f-2f*cropX).coerceAtLeast(0.01f)
+  val visibleH = (1f-2f*cropY).coerceAtLeast(0.01f)
   for(hand in hands) {
-   fun x(i:Int) = (if(mirrored) 1f-hand[i*3] else hand[i*3])*width
-   fun y(i:Int) = hand[i*3+1]*height
+   fun x(i:Int): Float {
+    val mapped=((hand[i*3]-cropX)/visibleW).coerceIn(-0.15f,1.15f)
+    return (if(mirrored) 1f-mapped else mapped)*width
+   }
+   fun y(i:Int): Float = ((hand[i*3+1]-cropY)/visibleH).coerceIn(-0.15f,1.15f)*height
    for(edge in edges) {
     val a=edge[0]; val b=edge[1]; val group=edge[2]
     canvas.drawLine(x(a),y(a),x(b),y(b),shadow)
@@ -423,6 +451,6 @@ private class HandOverlay(context: android.content.Context) : View(context) {
     }
    }
   }
-  if(magicEnabled && hands.isNotEmpty()) postInvalidateDelayed(32L)
+  if(magicEnabled && hands.isNotEmpty()) postInvalidateOnAnimation()
  }
 }
