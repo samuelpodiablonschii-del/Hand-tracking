@@ -1,4 +1,4 @@
-# TRG owns the mode catalogue. The C++ native host reads this program's output.
+// TRG owns the mode catalogue. The C++ native host reads this program's output.
 word app_title = "HAND TRACKING"
 say "APP|HAND TRACKING"
 say "MODE|ANIME|ANIME GESTURES|Recognise hand signs and build short sequences"
