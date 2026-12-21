@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
  private var stableLabel = ""
  private var gameScore = 0
  private var gameTargetIndex = 0
+ private val studioPoseLabels = linkedSetOf<String>()
  private var lastAcceptedGameLabel = ""
  private var previousWristX = Float.NaN
  private var previousWristTime = 0L
@@ -249,7 +250,7 @@ class MainActivity : ComponentActivity() {
    } else {
     val elapsed = now-previousWristTime
     val dx = x-previousWristX
-    if (elapsed in 220..800 && kotlin.math.abs(dx) > 0.18f) {
+    if (elapsed >= 220L && elapsed <= 800L && kotlin.math.abs(dx) > 0.18f) {
      swipe = if(dx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
      previousWristX = x
      previousWristTime = now
@@ -292,8 +293,9 @@ class MainActivity : ComponentActivity() {
       status.text = if(swipe.isNotEmpty()) "SWIPE DETECTED" else "MOVE YOUR HAND LEFT OR RIGHT"
      }
      "STUDIO" -> {
-      result.text = label
-      status.text = "STUDIO • " + points.size + " HAND(S) • 21 LANDMARKS EACH"
+      if(stableLabel.isNotEmpty()) studioPoseLabels.add(stableLabel)
+      result.text = if(stableLabel.isNotEmpty()) "POSE: " + stableLabel else "HOLD A CLEAR POSE"
+      status.text = "POSE STUDIO • " + studioPoseLabels.size + " POSES CAPTURED"
      }
      "MAGIC" -> {
       result.text = when(stableLabel) {
@@ -308,8 +310,9 @@ class MainActivity : ComponentActivity() {
       status.text = "MAGIC ACTIVE • HOLD A GESTURE"
      }
      else -> {
-      result.text = labels.joinToString("  +  ")
-      status.text = "CUSTOM • " + labels.size + " HAND(S) TRACKED"
+      result.text = if(labels.size >= 2) labels.joinToString("  +  ") else "CUSTOM • " + label
+      status.text = if(labels.size >= 2) "TWO-HAND COMBINATION • " + labels.size + " TRACKED"
+                    else "CUSTOM MODE • SHOW ONE OR TWO HANDS"
      }
     }
    }
