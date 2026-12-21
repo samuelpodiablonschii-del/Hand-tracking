@@ -17,6 +17,7 @@ import android.media.ImageReader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -194,11 +195,27 @@ public final class TrackingActivity extends NativeActivity {
 
     private void closeTracking() {
         closing = true;
-        if (session != null) { session.close(); session = null; }
-        if (camera != null) { camera.close(); camera = null; }
-        if (imageReader != null) { imageReader.close(); imageReader = null; }
-        if (landmarker != null) { landmarker.close(); landmarker = null; }
-        if (cameraThread != null) { cameraThread.quitSafely(); cameraThread = null; }
+        final Handler handler = cameraHandler;
+        final HandlerThread thread = cameraThread;
+        Runnable cleanup = () -> {
+            try {
+                if (session != null) { session.close(); session = null; }
+                if (camera != null) { camera.close(); camera = null; }
+                if (imageReader != null) { imageReader.close(); imageReader = null; }
+                if (landmarker != null) { landmarker.close(); landmarker = null; }
+            } catch (Exception error) {
+                Log.e("TRGTracking", "Camera shutdown failed", error);
+            } finally {
+                cameraHandler = null;
+                cameraThread = null;
+                if (thread != null) thread.quitSafely();
+            }
+        };
+        if (handler != null && thread != null && Looper.myLooper() != thread.getLooper()) {
+            handler.post(cleanup);
+        } else {
+            cleanup.run();
+        }
     }
 
     @Override protected void onDestroy() {
