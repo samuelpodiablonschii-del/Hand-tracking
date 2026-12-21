@@ -43,8 +43,12 @@ BAZEL_VERSION="$("${BAZEL_CMD[@]}" --version 2>&1 | tail -n 1)"
   exit 1
 }
 
-if [[ -z "${ANDROID_HOME:-}" && -d "$HOME/Android/Sdk" ]]; then
-  export ANDROID_HOME="$HOME/Android/Sdk"
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  if [[ -d "$HOME/android-sdk" ]]; then
+    export ANDROID_HOME="$HOME/android-sdk"
+  elif [[ -d "$HOME/Android/Sdk" ]]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+  fi
 fi
 : "${ANDROID_HOME:?Set ANDROID_HOME}"
 if [[ -z "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
