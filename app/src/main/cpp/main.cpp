@@ -158,6 +158,8 @@ static void render(App&a){
  disk(b,unit*18,unit*22,unit*5,purple);
  drawText(b,unit*30,unit*14,"MAGIC SIGNS",unit,white);
  drawTextClipped(b,w-unit*150,unit*16,"LIVE HAND TRACKING",unit,muted,unit*135);
+ roundedBox(b,w-unit*67,unit*8,unit*59,unit*25,unit*6,rgba(104,58,166));
+ drawText(b,w-unit*60,unit*17,"FLIP",unit,white);
  // Status pill
  roundedBox(b,unit*9,contentTop+unit*8,w-unit*18,unit*23,unit*7,rgba(19,14,34,225));
  disk(b,unit*21,contentTop+unit*19,unit*3,hands.empty()?pink:green);
@@ -189,7 +191,15 @@ static void render(App&a){
 }
 static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(!a)return;if(cmd==APP_CMD_INIT_WINDOW&&n->window){int rc=ANativeWindow_setBuffersGeometry(n->window,0,0,WINDOW_FORMAT_RGBA_8888);a->windowReady=(rc==0);if(rc!=0)LOGE("Unable to set RGBA8888 window buffer: %d",rc);}else if(cmd==APP_CMD_TERM_WINDOW)a->windowReady=false;}
 static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;if((AMotionEvent_getAction(e)&AMOTION_EVENT_ACTION_MASK)!=AMOTION_EVENT_ACTION_DOWN)return 1;
- float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);std::lock_guard<std::mutex> lock(a->mutex);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
+ float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);
+ if(y<.12f&&x>.78f){
+  JavaVM* vm=n->activity->vm;JNIEnv* env=nullptr;bool attached=false;
+  if(vm&&vm->GetEnv((void**)&env,JNI_VERSION_1_6)!=JNI_OK){if(vm->AttachCurrentThread(&env,nullptr)==JNI_OK)attached=true;}
+  if(env){jclass cls=env->GetObjectClass(n->activity->clazz);jmethodID method=cls?env->GetMethodID(cls,"flipCameraFromNative","()V"):nullptr;if(method)env->CallVoidMethod(n->activity->clazz,method);if(cls)env->DeleteLocalRef(cls);if(env->ExceptionCheck())env->ExceptionClear();}
+  if(attached)vm->DetachCurrentThread();
+  return 1;
+ }
+ std::lock_guard<std::mutex> lock(a->mutex);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
 extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jintArray pixels,jint width,jint height){
  std::lock_guard<std::mutex> lifetime(gAppLifetimeMutex);
