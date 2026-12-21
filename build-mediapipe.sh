@@ -15,22 +15,23 @@ fi
 command -v git >/dev/null || { echo "Git is required."; exit 1; }
 command -v curl >/dev/null || { echo "curl is required."; exit 1; }
 
-# MediaPipe pins Bazel 7.4.1. On Termux, run its official Linux ARM64
-# binary through glibc-runner; Android/Bionic cannot execute that binary.
 BAZEL_CMD=()
 if [[ "${PREFIX:-}" == *com.termux* ]]; then
   BAZEL_BIN="$PREFIX/bin/bazel-7.4.1-linux-arm64"
   command -v grun >/dev/null || {
-    echo "Termux needs glibc-runner to execute MediaPipe's Linux Bazel binary."
-    echo "Install once with: pkg install glibc-repo -y && pkg install glibc-runner -y"
+    echo "Termux needs glibc-runner to configure MediaPipe's Linux Bazel binary."
     exit 1
   }
   [[ -x "$BAZEL_BIN" ]] || {
     echo "Missing $BAZEL_BIN"
-    echo "Download the Bazel 7.4.1 ARM64 binary into $PREFIX/bin first."
     exit 1
   }
-  BAZEL_CMD=(grun "$BAZEL_BIN")
+
+  # Configure the ELF interpreter/RPATH once, then launch Bazel directly.
+  # Running the configured Bazel through grun again breaks its self-extractor.
+  grun -c "$BAZEL_BIN"
+  unset LD_PRELOAD
+  BAZEL_CMD=("$BAZEL_BIN")
 else
   BAZEL_BIN="$(command -v bazelisk || command -v bazel || true)"
   [[ -n "$BAZEL_BIN" ]] || { echo "Bazel 7.4.1 or Bazelisk is required."; exit 1; }
