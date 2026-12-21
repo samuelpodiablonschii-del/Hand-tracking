@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
  private fun buildUi() {
   val root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(10,8,20)) }
   preview = PreviewView(this).apply {
-   scaleType = PreviewView.ScaleType.FILL_CENTER
+   scaleType = PreviewView.ScaleType.FIT_CENTER
    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
   }
   root.addView(preview, FrameLayout.LayoutParams(-1,-1))
@@ -384,6 +384,15 @@ class HandOverlay(context: android.content.Context) : View(context) {
  private val ring = Paint(3).apply { color=0xCCDBB7FF.toInt(); style=Paint.Style.STROKE; strokeWidth=2f*density }
  private val trailPaint = Paint(3).apply { style=Paint.Style.STROKE; strokeCap=Paint.Cap.ROUND }
  private val fingertipTrails = Array(10) { mutableListOf<Pair<Float,Float>>() }
+ private data class MagicOrb(var x: Float, var y: Float, var vx: Float = 0f, var vy: Float = 0f)
+ private var leftOrb: MagicOrb? = null
+ private var rightOrb: MagicOrb? = null
+ private var mergedOrb: MagicOrb? = null
+ private var mergeStartedAt = 0L
+ private var lastOrbFrame = 0L
+ private val orbOuter = Paint(3).apply { color=0xAA7B4DFF.toInt() }
+ private val orbInner = Paint(3).apply { color=0xFFFFE6A6.toInt() }
+ private val orbCore = Paint(3).apply { color=Color.WHITE }
  private val fingerColors = intArrayOf(
   0xFFFFC56E.toInt(), 0xFF61D8FF.toInt(), 0xFFB88CFF.toInt(),
   0xFFFF83B7.toInt(), 0xFF7BE7B0.toInt()
@@ -396,6 +405,68 @@ class HandOverlay(context: android.content.Context) : View(context) {
   intArrayOf(0,17,4),intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
   intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5),intArrayOf(5,17,5)
  )
+ private fun drawOrb(canvas: Canvas, cx: Float, cy: Float, radius: Float, pulse: Float) {
+  orbOuter.alpha = 100
+  canvas.drawCircle(cx,cy,radius*(1.9f+pulse*0.25f),orbOuter)
+  orbOuter.alpha = 210
+  canvas.drawCircle(cx,cy,radius,orbOuter)
+  canvas.drawCircle(cx,cy,radius*0.57f,orbInner)
+  canvas.drawCircle(cx-radius*0.18f,cy-radius*0.2f,radius*0.18f,orbCore)
+ }
+
+ private fun drawTwoFingerOrbs(canvas: Canvas, handIndex: Int, ax: Float, ay: Float,
+                               bx: Float, by: Float, palmWidth: Float) {
+  if(handIndex != 0) return
+  val now = SystemClock.uptimeMillis()
+  val dt = if(lastOrbFrame == 0L) 0.016f else ((now-lastOrbFrame)/1000f).coerceIn(0.001f,0.05f)
+  lastOrbFrame = now
+  val radius = 10f*density
+  val closeDistance = (palmWidth*0.38f).coerceIn(18f*density,48f*density)
+  val distance = kotlin.math.hypot((ax-bx).toDouble(),(ay-by).toDouble()).toFloat()
+  if(mergedOrb == null) {
+   if(leftOrb == null) leftOrb = MagicOrb(ax,ay)
+   if(rightOrb == null) rightOrb = MagicOrb(bx,by)
+   leftOrb!!.x = leftOrb!!.x*0.28f + ax*0.72f
+   leftOrb!!.y = leftOrb!!.y*0.28f + ay*0.72f
+   rightOrb!!.x = rightOrb!!.x*0.28f + bx*0.72f
+   rightOrb!!.y = rightOrb!!.y*0.28f + by*0.72f
+   drawOrb(canvas,leftOrb!!.x,leftOrb!!.y,radius,kotlin.math.sin(now/130.0).toFloat())
+   drawOrb(canvas,rightOrb!!.x,rightOrb!!.y,radius,kotlin.math.sin(now/150.0).toFloat())
+   if(distance < closeDistance) {
+    mergedOrb = MagicOrb((ax+bx)*0.5f,(ay+by)*0.5f)
+    mergeStartedAt = now
+    leftOrb = null
+    rightOrb = null
+   }
+  } else {
+   val orb = mergedOrb!!
+   if(now-mergeStartedAt < 360L) {
+    val t=((now-mergeStartedAt)/360f).coerceIn(0f,1f)
+    orb.x=(ax+bx)*0.5f
+    orb.y=(ay+by)*0.5f
+    drawOrb(canvas,orb.x,orb.y,radius*(1f+t*1.25f),t)
+    ring.alpha=230
+    ring.strokeWidth=(2f+t*3f)*density
+    canvas.drawCircle(orb.x,orb.y,radius*(2f+t*2.5f),ring)
+   } else {
+    if(orb.vy == 0f) { orb.vx=(width*0.5f-orb.x)*0.55f; orb.vy=-height*0.95f }
+    orb.x += orb.vx*dt
+    orb.y += orb.vy*dt
+    drawOrb(canvas,orb.x,orb.y,radius*1.45f,0.5f)
+    for(i in 1..5) {
+     val fade=1f-i/6f
+     orbOuter.alpha=(fade*110).toInt()
+     canvas.drawCircle(orb.x-orb.vx*dt*i*2f,orb.y-orb.vy*dt*i*2f,radius*fade,orbOuter)
+    }
+    if(orb.y < -radius*4f) {
+     mergedOrb=null
+     leftOrb=MagicOrb(ax,ay)
+     rightOrb=MagicOrb(bx,by)
+    }
+   }
+  }
+ }
+
  fun updateHands(next: List<FloatArray>, frameWidth: Int, frameHeight: Int) {
   sourceWidth = frameWidth
   sourceHeight = frameHeight
@@ -409,18 +480,30 @@ class HandOverlay(context: android.content.Context) : View(context) {
  override fun onDraw(canvas: Canvas) {
   super.onDraw(canvas)
   val phase = (SystemClock.uptimeMillis()%1400L)/1400f
+  // Match PreviewView FIT_CENTER letterboxing instead of applying an unrelated center crop.
   val viewAspect = if(height > 0) width.toFloat()/height else 1f
   val imageAspect = if(sourceHeight > 0) sourceWidth.toFloat()/sourceHeight else viewAspect
-  val cropX = if(imageAspect > viewAspect) (1f-viewAspect/imageAspect)/2f else 0f
-  val cropY = if(imageAspect < viewAspect) (1f-imageAspect/viewAspect)/2f else 0f
-  val visibleW = (1f-2f*cropX).coerceAtLeast(0.01f)
-  val visibleH = (1f-2f*cropY).coerceAtLeast(0.01f)
+  val contentWidth: Float
+  val contentHeight: Float
+  val offsetX: Float
+  val offsetY: Float
+  if(imageAspect > viewAspect) {
+   contentWidth = width.toFloat()
+   contentHeight = contentWidth / imageAspect
+   offsetX = 0f
+   offsetY = (height-contentHeight)*0.5f
+  } else {
+   contentHeight = height.toFloat()
+   contentWidth = contentHeight * imageAspect
+   offsetX = (width-contentWidth)*0.5f
+   offsetY = 0f
+  }
   for((handIndex,hand) in hands.withIndex()) {
    fun x(i:Int): Float {
-    val mapped=((hand[i*3]-cropX)/visibleW).coerceIn(-0.15f,1.15f)
-    return (if(mirrored) 1f-mapped else mapped)*width
+    val normalized = hand[i*3].coerceIn(0f,1f)
+    return offsetX + (if(mirrored) 1f-normalized else normalized)*contentWidth
    }
-   fun y(i:Int): Float = ((hand[i*3+1]-cropY)/visibleH).coerceIn(-0.15f,1.15f)*height
+   fun y(i:Int): Float = offsetY + hand[i*3+1].coerceIn(0f,1f)*contentHeight
    if(skeletonVisible) {
     for(edge in edges) {
      val a=edge[0]; val b=edge[1]; val group=edge[2]
@@ -435,6 +518,8 @@ class HandOverlay(context: android.content.Context) : View(context) {
     }
    }
    if(magicEnabled) {
+    drawTwoFingerOrbs(canvas, handIndex, x(8), y(8), x(12), y(12),
+      kotlin.math.hypot((x(5)-x(17)).toDouble(), (y(5)-y(17)).toDouble()).toFloat())
     // Persistent light trails make every fingertip feel connected to the live camera motion.
     val tipIds=intArrayOf(4,8,12,16,20)
     for((tipIndex,tip) in tipIds.withIndex()) {
