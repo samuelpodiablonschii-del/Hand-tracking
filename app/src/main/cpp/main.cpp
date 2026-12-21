@@ -36,6 +36,7 @@ struct App{
  int width=0,height=0;
 };
 static std::atomic<App*> gApp{nullptr};
+static std::mutex gAppLifetimeMutex;
 static void updateModes(App&,const std::vector<HandPose>&);
 static int64_t nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 static void saveBytes(const std::string&p,const std::vector<uint8_t>&d){std::ofstream f(p,std::ios::binary);if(f)f.write((const char*)d.data(),d.size());}
@@ -108,39 +109,88 @@ static const uint8_t* glyph(char c){
 static void drawText(ANativeWindow_Buffer&b,int x,int y,const std::string&s,int scale,uint32_t c){
  int cur=x;for(char ch:s){if(ch==' '){cur+=scale*6;continue;}auto g=glyph(ch);if(g)for(int col=0;col<5;col++)for(int row=0;row<7;row++)if(g[col]&(1<<row))box(b,cur+col*scale,y+row*scale,scale,scale,c);cur+=scale*6;}
 }
+static void roundedBox(ANativeWindow_Buffer&b,int x,int y,int w,int h,int r,uint32_t color){
+ if(w<=0||h<=0)return;
+ box(b,x+r,y,w-2*r,h,color);box(b,x,y+r,r,h-2*r,color);box(b,x+w-r,y+r,r,h-2*r,color);
+ disk(b,x+r,y+r,r,color);disk(b,x+w-r-1,y+r,r,color);disk(b,x+r,y+h-r-1,r,color);disk(b,x+w-r-1,y+h-r-1,r,color);
+}
+static void drawTextClipped(ANativeWindow_Buffer&b,int x,int y,const std::string&s,int scale,uint32_t color,int maxWidth){
+ std::string shown=s;int maxChars=std::max(0,maxWidth/(scale*6));
+ if((int)shown.size()>maxChars){if(maxChars>3)shown=shown.substr(0,(size_t)maxChars-3)+"...";else shown=shown.substr(0,(size_t)maxChars);}
+ drawText(b,x,y,shown,scale,color);
+}
 static void render(App&a){
- if(!a.native->window)return;ANativeWindow_Buffer b{};if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
- a.width=b.width;
- a.height=b.height;
- box(b,0,0,b.width,b.height,rgba(13,13,22));
- std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;std::vector<Particle> trails;std::vector<Mode> modes;std::string status,title,sequence;int mode=0,score=0;bool recording=false,customReady=false;HandPose customPose;float targetX=.5f,targetY=.45f;
+ if(!a.native->window)return;
+ ANativeWindow_Buffer b{};
+ if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
+ a.width=b.width;a.height=b.height;
+ const int w=b.width,h=b.height;
+ const int unit=std::clamp(std::min(w,h)/420,2,5);
+ const uint32_t bg=rgba(8,7,18),panel=rgba(24,18,42),panel2=rgba(34,24,58);
+ const uint32_t purple=rgba(177,111,255),pink=rgba(255,104,210),white=rgba(250,247,255),muted=rgba(166,154,190),green=rgba(100,245,190);
+ box(b,0,0,w,h,bg);
+ std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;std::vector<Particle> trails;std::vector<Mode> modes;
+ std::string status,title,sequence;int mode=0,score=0;bool recording=false,customReady=false;HandPose customPose;
+ float targetX=.5f,targetY=.45f;
  {std::lock_guard<std::mutex>l(a.mutex);if(a.imageReady){frame=a.rgb;iw=a.imageW;ih=a.imageH;}hands=a.hands;trails=a.trails;modes=a.modes;status=a.status;title=a.title;sequence=a.sequence;mode=a.mode;score=a.score;recording=a.recording;customReady=a.customReady;customPose=a.customPose;targetX=a.targetX;targetY=a.targetY;}
- if(!frame.empty()&&iw>0&&ih>0){for(int y=0;y<b.height;y++){int sy=y*ih/b.height;for(int x=0;x<b.width;x++){int sx=x*iw/b.width;size_t p=((size_t)sy*iw+sx)*3;pixel(b,x,y,rgba(frame[p],frame[p+1],frame[p+2]));}}}
- const uint32_t purple=rgba(184,143,255),white=rgba(255,255,255),dark=rgba(16,12,28,220);
- // Scale the pixel font and controls for phone-sized physical displays.
- const int scale=std::clamp(std::min(b.width,b.height)/240,2,6);
- for(auto&h:hands){const int e[][2]={{0,1},{1,2},{2,3},{3,4},{0,5},{5,6},{6,7},{7,8},{5,9},{9,10},{10,11},{11,12},{9,13},{13,14},{14,15},{15,16},{13,17},{17,18},{18,19},{19,20},{0,17}};
-  for(auto&q:e){auto p=h.points[q[0]],v=h.points[q[1]];drawLine(b,(int)(p.x*b.width),(int)(p.y*b.height),(int)(v.x*b.width),(int)(v.y*b.height),purple);}
-  for(auto&p:h.points)disk(b,(int)(p.x*b.width),(int)(p.y*b.height),std::max(2,scale*2),white);
+ // Camera preview fills the main canvas; a dark tint keeps the interface legible.
+ const int navH=unit*58,headerH=unit*45,contentTop=headerH+unit*7,contentBottom=h-navH-unit*8;
+ if(!frame.empty()&&iw>0&&ih>0){
+  for(int y=contentTop;y<contentBottom;y++){int sy=(y-contentTop)*ih/std::max(1,contentBottom-contentTop);for(int x=0;x<w;x++){int sx=x*iw/w;size_t p=((size_t)sy*iw+sx)*3;uint8_t rr=frame[p],gg=frame[p+1],bb=frame[p+2];pixel(b,x,y,rgba((uint8_t)(rr*.48f),(uint8_t)(gg*.43f),(uint8_t)(bb*.58f)));}}
+ }else{
+  for(int y=contentTop;y<contentBottom;y+=unit*5)box(b,0,y,w,unit,rgba(17,12,30));
  }
- box(b,0,0,b.width,scale*28,dark);drawText(b,scale*8,scale*9,title,scale,white);
- drawText(b,scale*8,scale*42,status,scale,white);
- std::string gesture=hands.empty()?"NO HANDS":hands[0].label;if(hands.size()>1)gesture+=" + "+hands[1].label;if(mode==5&&customReady&&!hands.empty()&&handSimilarity(customPose,hands[0])>.91f)gesture="CUSTOM MATCH";
- box(b,scale*6,scale*62,b.width-scale*12,scale*28,dark);drawText(b,scale*12,scale*72,gesture,scale,white);
- if(mode==0&&!sequence.empty())drawText(b,scale*12,scale*104,sequence,scale,purple);
- if(mode==1){disk(b,(int)(targetX*b.width),(int)(targetY*b.height),scale*9,rgba(255,80,120));drawText(b,scale*12,scale*104,"SCORE "+std::to_string(score),scale,white);}
- if(mode==4)for(auto&p:trails)disk(b,(int)(p.x*b.width),(int)(p.y*b.height),std::max(1,(int)(scale*4*p.life)),rgba(255,140,255));
- if(mode==5){int by=(int)(b.height*.085f);box(b,(int)(b.width*.70f),by,(int)(b.width*.27f),(int)(b.height*.045f),rgba(90,45,145));drawText(b,(int)(b.width*.72f),by+scale*8,recording?"HOLD POSE":"RECORD",scale,white);}
- const int margin=scale*7,gap=scale*4,bw=(b.width-margin*2-gap*2)/3,bh=scale*27;
- for(int i=0;i<6&&i<(int)modes.size();i++){int col=i%3,row=i/3,x=margin+col*(bw+gap),y=b.height-scale*66+row*(bh+gap);box(b,x,y,bw,bh,i==mode?rgba(105,65,175):rgba(38,35,52));drawText(b,x+scale*4,y+scale*9,modes[i].title,scale,white);}
+ // Soft scanner rings behind the hand.
+ for(int ring=0;ring<4;ring++){
+  int radius=unit*(34+ring*19);
+  for(int deg=0;deg<360;deg+=3){float rad=deg*.0174532925f;int x=w/2+(int)(std::cos(rad)*radius),y=contentTop+(contentBottom-contentTop)/2+(int)(std::sin(rad)*radius);disk(b,x,y,std::max(1,unit/2),rgba(83,48,125));}
+ }
+ // Hand skeleton with a luminous joint treatment.
+ for(const auto&hand:hands){
+  const int edges[][2]={{0,1},{1,2},{2,3},{3,4},{0,5},{5,6},{6,7},{7,8},{5,9},{9,10},{10,11},{11,12},{9,13},{13,14},{14,15},{15,16},{13,17},{17,18},{18,19},{19,20},{0,17}};
+  for(const auto&e:edges){const auto&p=hand.points[e[0]],&q=hand.points[e[1]];drawLine(b,(int)(p.x*w),(int)(contentTop+p.y*(contentBottom-contentTop)),(int)(q.x*w),(int)(contentTop+q.y*(contentBottom-contentTop)),purple);}
+  for(const auto&p:hand.points){int x=(int)(p.x*w),y=(int)(contentTop+p.y*(contentBottom-contentTop));disk(b,x,y,unit*4,rgba(139,76,220));disk(b,x,y,unit*2,white);}
+ }
+ // Header
+ roundedBox(b,unit*5,unit*5,w-unit*10,unit*34,unit*8,rgba(22,16,38));
+ disk(b,unit*18,unit*22,unit*5,purple);
+ drawText(b,unit*30,unit*14,"MAGIC SIGNS",unit,white);
+ drawTextClipped(b,w-unit*150,unit*16,"LIVE HAND TRACKING",unit,muted,unit*135);
+ // Status pill
+ roundedBox(b,unit*9,contentTop+unit*8,w-unit*18,unit*23,unit*7,rgba(19,14,34,225));
+ disk(b,unit*21,contentTop+unit*19,unit*3,hands.empty()?pink:green);
+ drawTextClipped(b,unit*31,contentTop+unit*14,hands.empty()?"SHOW YOUR HAND TO THE CAMERA":"HAND DETECTED",unit,white,w-unit*48);
+ // Gesture result card
+ const int cardY=contentBottom-unit*91,cardH=unit*78;
+ roundedBox(b,unit*8,cardY,w-unit*16,cardH,unit*9,rgba(18,13,32,238));
+ drawText(b,unit*17,cardY+unit*10,"DETECTED SIGN",unit,muted);
+ std::string gesture=hands.empty()?"NO HANDS":hands[0].label;
+ if(hands.size()>1)gesture+=" + "+hands[1].label;
+ if(mode==5&&customReady&&!hands.empty()&&handSimilarity(customPose,hands[0])>.91f)gesture="CUSTOM MATCH";
+ const int gestureScale=std::clamp(unit+1,2,6);
+ drawTextClipped(b,unit*17,cardY+unit*32,gesture,gestureScale,white,w-unit*34);
+ drawTextClipped(b,unit*17,cardY+unit*59,hands.empty()?"PLACE ONE HAND IN VIEW":status,unit,muted,w-unit*34);
+ if(mode==0&&!sequence.empty())drawTextClipped(b,unit*15,cardY-unit*19,sequence,unit,pink,w-unit*30);
+ if(mode==1){disk(b,(int)(targetX*w),(int)(contentTop+targetY*(contentBottom-contentTop)),unit*8,pink);drawText(b,unit*14,cardY-unit*18,"SCORE "+std::to_string(score),unit,white);}
+ if(mode==4)for(const auto&p:trails)disk(b,(int)(p.x*w),(int)(contentTop+p.y*(contentBottom-contentTop)),std::max(1,(int)(unit*5*p.life)),pink);
+ if(mode==5){int by=contentTop+unit*38;roundedBox(b,(int)(w*.68f),by,(int)(w*.28f),unit*24,unit*6,rgba(102,48,164));drawText(b,(int)(w*.70f),by+unit*9,recording?"HOLD POSE":"RECORD",unit,white);}
+ // Bottom mode dock
+ roundedBox(b,unit*5,h-navH,w-unit*10,navH-unit*3,unit*9,rgba(20,15,34));
+ const char* labels[]={"SIGNS","GAME","SWIPE","STUDIO","MAGIC","CUSTOM"};
+ int gap=unit*2,margin=unit*8,bw=(w-margin*2-gap*2)/3,bh=(navH-unit*13)/2;
+ for(int i=0;i<6;i++){
+  int col=i%3,row=i/3,x=margin+col*(bw+gap),y=h-navH+unit*4+row*(bh+unit*3);
+  roundedBox(b,x,y,bw,bh,unit*6,i==mode?rgba(104,58,166):rgba(39,29,57));
+  drawTextClipped(b,x+unit*4,y+bh/2-unit*3,labels[i],unit,i==mode?white:muted,bw-unit*8);
+ }
  ANativeWindow_unlockAndPost(a.native->window);
 }
-
 static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(cmd==APP_CMD_INIT_WINDOW&&n->window){a->windowReady=true;ANativeWindow_setBuffersGeometry(n->window,0,0,WINDOW_FORMAT_RGBA_8888);}else if(cmd==APP_CMD_TERM_WINDOW)a->windowReady=false;}
 static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;if((AMotionEvent_getAction(e)&AMOTION_EVENT_ACTION_MASK)!=AMOTION_EVENT_ACTION_DOWN)return 1;
  float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);std::lock_guard<std::mutex> lock(a->mutex);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
 extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jintArray pixels,jint width,jint height){
+ std::lock_guard<std::mutex> lifetime(gAppLifetimeMutex);
  App* app=gApp.load();
  if(!app||!pixels||width<=0||height<=0)return;
  jsize length=env->GetArrayLength(pixels);
@@ -164,6 +214,7 @@ Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jint
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,jfloatArray coordinates,jint handCount){
+ std::lock_guard<std::mutex> lifetime(gAppLifetimeMutex);
  App* app=gApp.load();
  if(!app||!coordinates)return;
  int count=std::clamp((int)handCount,0,2);
