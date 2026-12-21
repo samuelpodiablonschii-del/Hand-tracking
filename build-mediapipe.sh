@@ -16,6 +16,7 @@ command -v git >/dev/null || { echo "Git is required."; exit 1; }
 command -v curl >/dev/null || { echo "curl is required."; exit 1; }
 
 BAZEL_CMD=()
+BAZEL_STARTUP=()
 if [[ "${PREFIX:-}" == *com.termux* ]]; then
   BAZEL_BIN="$PREFIX/bin/bazel-7.4.1-linux-arm64"
   command -v grun >/dev/null || {
@@ -26,10 +27,15 @@ if [[ "${PREFIX:-}" == *com.termux* ]]; then
     echo "Missing $BAZEL_BIN"
     exit 1
   }
+  JAVA_BIN="$(command -v java || true)"
+  [[ -n "$JAVA_BIN" ]] || { echo "OpenJDK is required to run Bazel."; exit 1; }
+  JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$JAVA_BIN")")")}" 
+  [[ -x "$JAVA_HOME/bin/java" ]] || { echo "Java not found under $JAVA_HOME"; exit 1; }
 
   grun -c "$BAZEL_BIN"
   unset LD_PRELOAD
   BAZEL_CMD=("$BAZEL_BIN")
+  BAZEL_STARTUP=("--server_javabase=$JAVA_HOME")
 else
   BAZEL_BIN="$(command -v bazelisk || command -v bazel || true)"
   [[ -n "$BAZEL_BIN" ]] || { echo "Bazel 7.4.1 or Bazelisk is required."; exit 1; }
@@ -63,7 +69,7 @@ fi
 
 mkdir -p "$(dirname "$MP_LIB")" "$(dirname "$MODEL")"
 pushd "$MP_DIR" >/dev/null
-"${BAZEL_CMD[@]}" --batch build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
+"${BAZEL_CMD[@]}" "${BAZEL_STARTUP[@]}" --batch build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
 cp bazel-bin/mediapipe/tasks/c/vision/hand_landmarker/libhand_landmarker.so "../../$MP_LIB"
 mkdir -p ../../app/src/main/cpp/third_party/mediapipe/tasks
 cp -R mediapipe/tasks/c ../../app/src/main/cpp/third_party/mediapipe/tasks/
