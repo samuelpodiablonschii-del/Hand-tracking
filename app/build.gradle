@@ -1,6 +1,10 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
+}
+
+// AGP 9+ has built-in Kotlin support. AGP 8.x needs the standalone plugin.
+if (com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.startsWith("8.")) {
+    apply plugin: 'org.jetbrains.kotlin.android'
 }
 android {
  namespace 'com.trg.handtracking'
