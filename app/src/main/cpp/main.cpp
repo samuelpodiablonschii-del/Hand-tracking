@@ -77,19 +77,24 @@ static void saveCustom(App&a,const HandPose&h){
 static void nextTarget(App&a){a.randomState=a.randomState*1664525u+1013904223u;a.targetX=.12f+(a.randomState%7600)/10000.f;a.randomState=a.randomState*1664525u+1013904223u;a.targetY=.22f+(a.randomState%4200)/10000.f;}
 static void updateModes(App&a,const std::vector<HandPose>&hands){
  int64_t now=nowMs();
- for(const auto&h:hands){if(h.label!=a.lastStable){a.lastStable=h.label;a.stableAt=now;}
-  if(now-a.stableAt>550&&now-a.lastSequenceAt>700&&h.label!="UNKNOWN"){
-   if(a.sequence.empty()||a.sequence.substr(a.sequence.find_last_of('>')==std::string::npos?0:a.sequence.find_last_of('>')+1)!=h.label){
-    if(!a.sequence.empty())a.sequence+=" > ";a.sequence+=h.label;if(a.sequence.size()>90)a.sequence.erase(0,a.sequence.find('>')+2);
-   }a.lastSequenceAt=now;
-  }}
- if(!hands.empty()){
+ std::string pose;
+ for(const auto&h:hands){if(!pose.empty())pose+="+";pose+=h.label;}
+ if(pose.empty()){a.lastStable.clear();a.lastWrist=-1;}
+ else{
+  if(pose!=a.lastStable){a.lastStable=pose;a.stableAt=now;}
+  if(now-a.stableAt>550&&now-a.lastSequenceAt>700&&pose.find("UNKNOWN")==std::string::npos){
+   if(a.sequence.empty()||a.sequence.substr(a.sequence.find_last_of('>')==std::string::npos?0:a.sequence.find_last_of('>')+1)!=pose){
+    if(!a.sequence.empty())a.sequence+=" > ";a.sequence+=pose;
+    if(a.sequence.size()>90)a.sequence.erase(0,a.sequence.find('>')+2);
+   }
+   a.lastSequenceAt=now;
+  }
   float x=hands[0].points[0].x;
   if(a.mode==2&&a.lastWrist>=0&&std::fabs(x-a.lastWrist)>.3f&&now-a.lastSwipeAt>900){a.mode=(a.mode+(x<a.lastWrist?1:5))%6;a.lastSwipeAt=now;}
   a.lastWrist=x;
- }else a.lastWrist=-1;
+ }
  if(a.mode==1&&!hands.empty()&&std::hypot(hands[0].points[8].x-a.targetX,hands[0].points[8].y-a.targetY)<.075f){a.score++;nextTarget(a);}
- if(a.mode==4){for(auto&h:hands)a.trails.push_back({h.points[8].x,h.points[8].y,1});for(auto&p:a.trails)p.life-=.025f;a.trails.erase(std::remove_if(a.trails.begin(),a.trails.end(),[](auto&p){return p.life<=0;}),a.trails.end());if(a.trails.size()>100)a.trails.erase(a.trails.begin(),a.trails.begin()+a.trails.size()-100);}
+ if(a.mode==4){for(const auto&h:hands)a.trails.push_back({h.points[8].x,h.points[8].y,1});for(auto&p:a.trails)p.life-=.025f;a.trails.erase(std::remove_if(a.trails.begin(),a.trails.end(),[](auto&p){return p.life<=0;}),a.trails.end());if(a.trails.size()>100)a.trails.erase(a.trails.begin(),a.trails.begin()+a.trails.size()-100);}
  if(a.mode==5&&a.recording&&!hands.empty())saveCustom(a,hands[0]);
  if(a.mode==5&&a.customReady&&!hands.empty()&&handSimilarity(a.customPose,hands[0])>.91f)a.gesture="CUSTOM MATCH";
 }
