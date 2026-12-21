@@ -274,9 +274,15 @@ class MainActivity : ComponentActivity() {
    overlay.magicGesture = stableLabel
    overlay.invalidate()
    if (labels.isEmpty()) {
-    result.text = "SHOW YOUR HAND"
-    status.text = if(currentMode == "GAME") "GAME • SCORE $gameScore • FIND " + gameTargets[gameTargetIndex]
-                  else if(currentMode == "MAGIC") "MAGIC • SHOW A GESTURE" else "CAMERA LIVE • NO HAND DETECTED"
+    if(currentMode == "GAME") {
+     val secondsLeft = (45L - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
+     if(secondsLeft == 0L) gameActive = false
+     result.text = if(gameActive) "SHOW: " + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
+     status.text = if(gameActive) "GAME • SCORE $gameScore • " + secondsLeft + "s LEFT" else "ROUND COMPLETE • SCORE $gameScore"
+    } else {
+     result.text = "SHOW YOUR HAND"
+     status.text = if(currentMode == "MAGIC") "MAGIC • SHOW A GESTURE" else "CAMERA LIVE • NO HAND DETECTED"
+    }
    } else {
     val label = if(stableLabel.isNotEmpty()) stableLabel else "…"
     when(currentMode) {
