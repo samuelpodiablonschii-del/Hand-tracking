@@ -134,6 +134,28 @@ static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(cmd
 static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;if((AMotionEvent_getAction(e)&AMOTION_EVENT_ACTION_MASK)!=AMOTION_EVENT_ACTION_DOWN)return 1;
  float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
 extern "C" JNIEXPORT void JNICALL
+Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jintArray pixels,jint width,jint height){
+ if(!gApp||!pixels||width<=0||height<=0)return;
+ jsize length=env->GetArrayLength(pixels);
+ if((int64_t)length<(int64_t)width*height)return;
+ jint* values=env->GetIntArrayElements(pixels,nullptr);
+ if(!values)return;
+ std::vector<uint8_t> rgb((size_t)width*height*3);
+ for(int64_t i=0;i<(int64_t)width*height;i++){
+  uint32_t p=(uint32_t)values[i];
+  rgb[(size_t)i*3]=(uint8_t)((p>>16)&255);
+  rgb[(size_t)i*3+1]=(uint8_t)((p>>8)&255);
+  rgb[(size_t)i*3+2]=(uint8_t)(p&255);
+ }
+ env->ReleaseIntArrayElements(pixels,values,JNI_ABORT);
+ std::lock_guard<std::mutex> lock(gApp->mutex);
+ gApp->rgb=std::move(rgb);
+ gApp->imageW=width;
+ gApp->imageH=height;
+ gApp->imageReady=true;
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,jfloatArray coordinates,jint handCount){
  if(!gApp||!coordinates)return;
  int count=std::clamp((int)handCount,0,2);
