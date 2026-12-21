@@ -65,8 +65,6 @@ static void loadTrg(App&a){
 }
 static bool loadCustom(App&a){
  std::ifstream f(a.customPath);if(!f)return false;HandPose p;
- for(auto&v:p.points)if(!(f>>v.x)){return false;} // legacy files are comma-separated; parse below instead
- f.clear();f.seekg(0);
  for(auto&v:p.points){char comma1=0,comma2=0;if(!(f>>v.x>>comma1>>v.y>>comma2>>v.z)||comma1!=','||comma2!=',')return false;}
  p.label="CUSTOM";a.customPose=p;a.customReady=true;return true;
 }
@@ -113,7 +111,6 @@ static void drawText(ANativeWindow_Buffer&b,int x,int y,const std::string&s,int 
 }
 static void render(App&a){
  if(!a.native->window)return;ANativeWindow_Buffer b{};if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
- ANativeWindow_setBuffersGeometry(a.native->window,b.width,b.height,WINDOW_FORMAT_RGBA_8888);
  box(b,0,0,b.width,b.height,rgba(13,13,22));
  std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;
  {std::lock_guard<std::mutex>l(a.mutex);if(a.imageReady){frame=a.rgb;iw=a.imageW;ih=a.imageH;}hands=a.hands;}
