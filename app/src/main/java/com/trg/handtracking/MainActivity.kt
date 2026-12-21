@@ -326,23 +326,57 @@ class MainActivity : ComponentActivity() {
 private class HandOverlay(context: android.content.Context) : View(context) {
  var hands: List<FloatArray> = emptyList()
  var mirrored = true
- private val line = Paint(3).apply { color=0xFFBD8CFF.toInt(); strokeWidth=5f; style=Paint.Style.STROKE; strokeCap=Paint.Cap.ROUND }
- private val glow = Paint(3).apply { color=0xFF9B55F5.toInt() }
+ var magicEnabled = false
+ private val density = resources.displayMetrics.density
+ private val shadow = Paint(3).apply { color=0x883A176B.toInt(); style=Paint.Style.STROKE; strokeWidth=8f*density; strokeCap=Paint.Cap.ROUND }
+ private val bone = Paint(3).apply { style=Paint.Style.STROKE; strokeWidth=3.5f*density; strokeCap=Paint.Cap.ROUND }
+ private val glow = Paint(3).apply { color=0xAA9B55F5.toInt() }
  private val joint = Paint(3).apply { color=Color.WHITE }
+ private val ring = Paint(3).apply { color=0xCCDBB7FF.toInt(); style=Paint.Style.STROKE; strokeWidth=2f*density }
+ private val fingerColors = intArrayOf(
+  0xFFFFC56E.toInt(), 0xFF61D8FF.toInt(), 0xFFB88CFF.toInt(),
+  0xFFFF83B7.toInt(), 0xFF7BE7B0.toInt()
+ )
  private val edges = arrayOf(
-  intArrayOf(0,1),intArrayOf(1,2),intArrayOf(2,3),intArrayOf(3,4),
-  intArrayOf(0,5),intArrayOf(5,6),intArrayOf(6,7),intArrayOf(7,8),
-  intArrayOf(5,9),intArrayOf(9,10),intArrayOf(10,11),intArrayOf(11,12),
-  intArrayOf(9,13),intArrayOf(13,14),intArrayOf(14,15),intArrayOf(15,16),
-  intArrayOf(13,17),intArrayOf(17,18),intArrayOf(18,19),intArrayOf(19,20),intArrayOf(0,17)
+  intArrayOf(0,1,0),intArrayOf(1,2,0),intArrayOf(2,3,0),intArrayOf(3,4,0),
+  intArrayOf(0,5,1),intArrayOf(5,6,1),intArrayOf(6,7,1),intArrayOf(7,8,1),
+  intArrayOf(0,9,2),intArrayOf(9,10,2),intArrayOf(10,11,2),intArrayOf(11,12,2),
+  intArrayOf(0,13,3),intArrayOf(13,14,3),intArrayOf(14,15,3),intArrayOf(15,16,3),
+  intArrayOf(0,17,4),intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
+  intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5)
  )
  override fun onDraw(canvas: Canvas) {
   super.onDraw(canvas)
+  val phase = (SystemClock.uptimeMillis()%1400L)/1400f
   for(hand in hands) {
    fun x(i:Int) = (if(mirrored) 1f-hand[i*3] else hand[i*3])*width
    fun y(i:Int) = hand[i*3+1]*height
-   for(edge in edges) canvas.drawLine(x(edge[0]),y(edge[0]),x(edge[1]),y(edge[1]),line)
-   for(i in 0 until 21) { canvas.drawCircle(x(i),y(i),8f,glow); canvas.drawCircle(x(i),y(i),4f,joint) }
+   for(edge in edges) {
+    val a=edge[0]; val b=edge[1]; val group=edge[2]
+    canvas.drawLine(x(a),y(a),x(b),y(b),shadow)
+    bone.color = if(group==5) 0xFFE7D8FF.toInt() else fingerColors[group]
+    canvas.drawLine(x(a),y(a),x(b),y(b),bone)
+   }
+   for(i in 0 until 21) {
+    val radius = if(i==0 || i==5 || i==9 || i==13 || i==17) 6.5f*density else 4.8f*density
+    canvas.drawCircle(x(i),y(i),radius*1.8f,glow)
+    canvas.drawCircle(x(i),y(i),radius,joint)
+   }
+   if(magicEnabled) {
+    val cx=x(0); val cy=y(0)
+    val maxRadius=(42f+phase*58f)*density
+    ring.alpha=(210*(1f-phase)).toInt().coerceIn(0,210)
+    canvas.drawCircle(cx,cy,maxRadius,ring)
+    canvas.drawCircle(cx,cy,maxRadius*0.68f,ring)
+    for(k in 0 until 8) {
+     val angle=(k*Math.PI/4.0)+(phase*Math.PI*2.0)
+     val radius=maxRadius*(0.78f+0.18f*kotlin.math.sin(phase*Math.PI*2.0+k).toFloat())
+     val px=cx+kotlin.math.cos(angle).toFloat()*radius
+     val py=cy+kotlin.math.sin(angle).toFloat()*radius
+     canvas.drawCircle(px,py,(2.5f+2f*(1f-phase))*density,glow)
+    }
+   }
   }
+  if(magicEnabled && hands.isNotEmpty()) postInvalidateDelayed(32L)
  }
 }
