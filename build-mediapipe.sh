@@ -15,6 +15,21 @@ fi
 command -v git >/dev/null || { echo "Git is required."; exit 1; }
 command -v curl >/dev/null || { echo "curl is required."; exit 1; }
 
+# TensorFlow's Bazel workspace needs a discoverable system Python during
+# repository setup. This is a build-tool dependency; the Android app remains C++.
+if [[ "${PREFIX:-}" == *com.termux* ]] && ! command -v python3 >/dev/null 2>&1; then
+  command -v pkg >/dev/null || { echo "Termux pkg is required to install Python."; exit 1; }
+  echo "Installing Python for MediaPipe's Bazel dependency setup..."
+  pkg install -y python
+fi
+PYTHON_BIN="$(command -v python3 || command -v python || true)"
+[[ -n "$PYTHON_BIN" ]] || {
+  echo "Python 3 is required by MediaPipe/TensorFlow's Bazel setup."
+  echo "Install it with: pkg install python"
+  exit 1
+}
+export PYTHON_BIN_PATH="$PYTHON_BIN"
+
 BAZEL_CMD=()
 BAZEL_STARTUP=()
 if [[ "${PREFIX:-}" == *com.termux* ]]; then
