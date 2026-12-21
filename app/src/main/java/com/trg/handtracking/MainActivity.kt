@@ -410,7 +410,7 @@ private class HandOverlay(context: android.content.Context) : View(context) {
   val cropY = if(imageAspect < viewAspect) (1f-imageAspect/viewAspect)/2f else 0f
   val visibleW = (1f-2f*cropX).coerceAtLeast(0.01f)
   val visibleH = (1f-2f*cropY).coerceAtLeast(0.01f)
-  for(hand in hands) {
+  for((handIndex,hand) in hands.withIndex()) {
    fun x(i:Int): Float {
     val mapped=((hand[i*3]-cropX)/visibleW).coerceIn(-0.15f,1.15f)
     return (if(mirrored) 1f-mapped else mapped)*width
