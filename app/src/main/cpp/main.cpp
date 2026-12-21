@@ -123,6 +123,8 @@ static void render(App&a){
  if(!a.native->window)return;
  ANativeWindow_Buffer b{};
  if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
+ // Every raster primitive writes 32-bit pixels; never touch a differently formatted buffer.
+ if(b.format!=WINDOW_FORMAT_RGBA_8888){ANativeWindow_unlockAndPost(a.native->window);LOGE("Unsupported window pixel format: %d",b.format);return;}
  a.width=b.width;a.height=b.height;
  const int w=b.width,h=b.height;
  const int unit=std::clamp(std::min(w,h)/360,3,6);
@@ -185,7 +187,7 @@ static void render(App&a){
  }
  ANativeWindow_unlockAndPost(a.native->window);
 }
-static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(cmd==APP_CMD_INIT_WINDOW&&n->window){a->windowReady=true;ANativeWindow_setBuffersGeometry(n->window,0,0,WINDOW_FORMAT_RGBA_8888);}else if(cmd==APP_CMD_TERM_WINDOW)a->windowReady=false;}
+static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(!a)return;if(cmd==APP_CMD_INIT_WINDOW&&n->window){int rc=ANativeWindow_setBuffersGeometry(n->window,0,0,WINDOW_FORMAT_RGBA_8888);a->windowReady=(rc==0);if(rc!=0)LOGE("Unable to set RGBA8888 window buffer: %d",rc);}else if(cmd==APP_CMD_TERM_WINDOW)a->windowReady=false;}
 static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;if((AMotionEvent_getAction(e)&AMOTION_EVENT_ACTION_MASK)!=AMOTION_EVENT_ACTION_DOWN)return 1;
  float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);std::lock_guard<std::mutex> lock(a->mutex);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
 extern "C" JNIEXPORT void JNICALL
