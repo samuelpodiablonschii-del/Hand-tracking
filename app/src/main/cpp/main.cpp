@@ -110,12 +110,15 @@ static void drawText(ANativeWindow_Buffer&b,int x,int y,const std::string&s,int 
 }
 static void render(App&a){
  if(!a.native->window)return;ANativeWindow_Buffer b{};if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
+ a.width=b.width;
+ a.height=b.height;
  box(b,0,0,b.width,b.height,rgba(13,13,22));
  std::vector<uint8_t> frame;int iw=0,ih=0;std::vector<HandPose> hands;std::vector<Particle> trails;std::vector<Mode> modes;std::string status,title,sequence;int mode=0,score=0;bool recording=false,customReady=false;HandPose customPose;float targetX=.5f,targetY=.45f;
  {std::lock_guard<std::mutex>l(a.mutex);if(a.imageReady){frame=a.rgb;iw=a.imageW;ih=a.imageH;}hands=a.hands;trails=a.trails;modes=a.modes;status=a.status;title=a.title;sequence=a.sequence;mode=a.mode;score=a.score;recording=a.recording;customReady=a.customReady;customPose=a.customPose;targetX=a.targetX;targetY=a.targetY;}
  if(!frame.empty()&&iw>0&&ih>0){for(int y=0;y<b.height;y++){int sy=y*ih/b.height;for(int x=0;x<b.width;x++){int sx=x*iw/b.width;size_t p=((size_t)sy*iw+sx)*3;pixel(b,x,y,rgba(frame[p],frame[p+1],frame[p+2]));}}}
  const uint32_t purple=rgba(184,143,255),white=rgba(255,255,255),dark=rgba(16,12,28,220);
- const int scale=std::max(1,b.width/650);
+ // Scale the pixel font and controls for phone-sized physical displays.
+ const int scale=std::clamp(std::min(b.width,b.height)/240,2,6);
  for(auto&h:hands){const int e[][2]={{0,1},{1,2},{2,3},{3,4},{0,5},{5,6},{6,7},{7,8},{5,9},{9,10},{10,11},{11,12},{9,13},{13,14},{14,15},{15,16},{13,17},{17,18},{18,19},{19,20},{0,17}};
   for(auto&q:e){auto p=h.points[q[0]],v=h.points[q[1]];drawLine(b,(int)(p.x*b.width),(int)(p.y*b.height),(int)(v.x*b.width),(int)(v.y*b.height),purple);}
   for(auto&p:h.points)disk(b,(int)(p.x*b.width),(int)(p.y*b.height),std::max(2,scale*2),white);
@@ -206,15 +209,7 @@ void android_main(android_app*n){
    if(src)src->process(n,src);
    if(n->destroyRequested){running=false;break;}
   }
-  if(a.windowReady){
-   ANativeWindow_Buffer b{};
-   if(ANativeWindow_lock(n->window,&b,nullptr)==0){
-    a.width=b.width;
-    a.height=b.height;
-    ANativeWindow_unlockAndPost(n->window);
-   }
-   render(a);
-  }
+  if(a.windowReady) render(a);
   usleep(16000);
  }
  gApp.store(nullptr);
