@@ -208,8 +208,11 @@ class MainActivity : ComponentActivity() {
 
  override fun onDestroy() {
   provider?.unbindAll()
+  val activeTracker = tracker
+  tracker = null
+  // Close MediaPipe after any in-flight analyzer callback has left the single camera thread.
+  executor.execute { activeTracker?.close() }
   executor.shutdown()
-  tracker?.close(); tracker = null
   super.onDestroy()
  }
  companion object { init { System.loadLibrary("handtracking") } }
