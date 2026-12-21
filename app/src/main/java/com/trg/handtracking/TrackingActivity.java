@@ -41,6 +41,7 @@ public final class TrackingActivity extends NativeActivity {
     private ImageReader imageReader;
     private HandLandmarker landmarker;
     private volatile boolean closing;
+    private long lastFrameAt;
 
     private static native void nativeOnLandmarks(float[] coordinates, int handCount);
     private static native void nativeOnFrame(int[] argbPixels, int width, int height);
@@ -87,7 +88,7 @@ public final class TrackingActivity extends NativeActivity {
             }
         }
         if (selected == null) return;
-        imageReader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 2);
+        imageReader = ImageReader.newInstance(480, 360, ImageFormat.YUV_420_888, 2);
         imageReader.setOnImageAvailableListener(this::onImage, cameraHandler);
         manager.openCamera(selected, new CameraDevice.StateCallback() {
             @Override public void onOpened(CameraDevice value) {
@@ -118,6 +119,9 @@ public final class TrackingActivity extends NativeActivity {
     private void onImage(ImageReader reader) {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
+        long frameTime = SystemClock.elapsedRealtime();
+        if (frameTime - lastFrameAt < 66L) { image.close(); return; }
+        lastFrameAt = frameTime;
         Bitmap bitmap = null;
         MPImage mpImage = null;
         try {
