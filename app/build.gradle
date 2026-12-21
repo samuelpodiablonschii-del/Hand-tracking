@@ -18,7 +18,7 @@ android {
 }
 tasks.register('prepareNativeVision') {
     doLast {
-        if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+        if (System.getProperty('os.name').toLowerCase().contains('windows')) {
             exec { commandLine 'cmd', '/c', 'build-mediapipe.bat' }
         } else {
             exec { commandLine 'bash', 'build-mediapipe.sh' }
