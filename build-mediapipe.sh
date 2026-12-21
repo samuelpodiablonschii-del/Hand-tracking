@@ -27,8 +27,6 @@ if [[ "${PREFIX:-}" == *com.termux* ]]; then
     exit 1
   }
 
-  # Configure the ELF interpreter/RPATH once, then launch Bazel directly.
-  # Running the configured Bazel through grun again breaks its self-extractor.
   grun -c "$BAZEL_BIN"
   unset LD_PRELOAD
   BAZEL_CMD=("$BAZEL_BIN")
@@ -65,7 +63,7 @@ fi
 
 mkdir -p "$(dirname "$MP_LIB")" "$(dirname "$MODEL")"
 pushd "$MP_DIR" >/dev/null
-"${BAZEL_CMD[@]}" build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
+"${BAZEL_CMD[@]}" --batch build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
 cp bazel-bin/mediapipe/tasks/c/vision/hand_landmarker/libhand_landmarker.so "../../$MP_LIB"
 mkdir -p ../../app/src/main/cpp/third_party/mediapipe/tasks
 cp -R mediapipe/tasks/c ../../app/src/main/cpp/third_party/mediapipe/tasks/
