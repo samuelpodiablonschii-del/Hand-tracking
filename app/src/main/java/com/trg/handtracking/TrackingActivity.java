@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
+import android.util.Log;
 
 
 import com.google.mediapipe.framework.image.BitmapImageBuilder;
@@ -68,7 +69,8 @@ public final class TrackingActivity extends NativeActivity {
             cameraThread.start();
             cameraHandler = new Handler(cameraThread.getLooper());
             openFrontCamera();
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.e("TRGTracking", "Unable to initialise hand tracking", error);
             closeTracking();
         }
     }
@@ -102,14 +104,14 @@ public final class TrackingActivity extends NativeActivity {
                                         request.addTarget(imageReader.getSurface());
                                         request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
                                         configured.setRepeatingRequest(request.build(), null, cameraHandler);
-                                    } catch (CameraAccessException ignored) { closeTracking(); }
+                                    } catch (CameraAccessException error) { Log.e("TRGTracking", "Unable to start camera preview", error); closeTracking(); }
                                 }
-                                @Override public void onConfigureFailed(CameraCaptureSession failed) { closeTracking(); }
+                                @Override public void onConfigureFailed(CameraCaptureSession failed) { Log.e("TRGTracking", "Camera capture session configuration failed"); closeTracking(); }
                             }, cameraHandler);
                 } catch (CameraAccessException ignored) { closeTracking(); }
             }
-            @Override public void onDisconnected(CameraDevice value) { value.close(); closeTracking(); }
-            @Override public void onError(CameraDevice value, int error) { value.close(); closeTracking(); }
+            @Override public void onDisconnected(CameraDevice value) { Log.e("TRGTracking", "Front camera disconnected"); value.close(); closeTracking(); }
+            @Override public void onError(CameraDevice value, int error) { Log.e("TRGTracking", "Camera error: " + error); value.close(); closeTracking(); }
         }, cameraHandler);
     }
 
@@ -135,7 +137,8 @@ public final class TrackingActivity extends NativeActivity {
             mpImage = new BitmapImageBuilder(bitmap).build();
             HandLandmarkerResult result = landmarker.detectForVideo(mpImage, SystemClock.uptimeMillis());
             onResult(result);
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.e("TRGTracking", "Frame processing failed", error);
         } finally {
             if (mpImage != null) mpImage.close();
             if (bitmap != null) bitmap.recycle();
