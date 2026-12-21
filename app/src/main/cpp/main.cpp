@@ -34,7 +34,7 @@ struct App{
  int64_t stableAt=0,lastSequenceAt=0,lastSwipeAt=0;std::string lastStable;uint32_t randomState=0x9E3779B9u;
  int width=0,height=0;
 };
-static App* gApp=nullptr;
+static std::atomic<App*> gApp{nullptr};
 static void updateModes(App&,const std::vector<HandPose>&);
 static int64_t nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 static void saveBytes(const std::string&p,const std::vector<uint8_t>&d){std::ofstream f(p,std::ios::binary);if(f)f.write((const char*)d.data(),d.size());}
@@ -135,7 +135,8 @@ static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInp
  float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
 extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jintArray pixels,jint width,jint height){
- if(!gApp||!pixels||width<=0||height<=0)return;
+ App* app=gApp.load();
+ if(!app||!pixels||width<=0||height<=0)return;
  jsize length=env->GetArrayLength(pixels);
  if((int64_t)length<(int64_t)width*height)return;
  jint* values=env->GetIntArrayElements(pixels,nullptr);
@@ -148,16 +149,17 @@ Java_com_trg_handtracking_TrackingActivity_nativeOnFrame(JNIEnv* env,jclass,jint
   rgb[(size_t)i*3+2]=(uint8_t)(p&255);
  }
  env->ReleaseIntArrayElements(pixels,values,JNI_ABORT);
- std::lock_guard<std::mutex> lock(gApp->mutex);
- gApp->rgb=std::move(rgb);
- gApp->imageW=width;
- gApp->imageH=height;
- gApp->imageReady=true;
+ std::lock_guard<std::mutex> lock(app->mutex);
+ app->rgb=std::move(rgb);
+ app->imageW=width;
+ app->imageH=height;
+ app->imageReady=true;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,jfloatArray coordinates,jint handCount){
- if(!gApp||!coordinates)return;
+ App* app=gApp.load();
+ if(!app||!coordinates)return;
  int count=std::clamp((int)handCount,0,2);
  jsize length=env->GetArrayLength(coordinates);
  if(length<count*63)return;
@@ -176,11 +178,11 @@ Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,
  }
  env->ReleaseFloatArrayElements(coordinates,values,JNI_ABORT);
  {
-  std::lock_guard<std::mutex> lock(gApp->mutex);
-  gApp->hands=detected;
+  std::lock_guard<std::mutex> lock(app->mutex);
+  app->hands=detected;
  }
- gApp->status=count?"TRACKING ACTIVE":"CAMERA ACTIVE";
- updateModes(*gApp,detected);
+ app->status=count?"TRACKING ACTIVE":"CAMERA ACTIVE";
+ updateModes(*app,detected);
 }
 
 void android_main(android_app*n){
@@ -188,7 +190,7 @@ void android_main(android_app*n){
  App a;
  a.native=n;
  a.customPath=std::string(n->activity->internalDataPath)+"/custom_pose.csv";
- gApp=&a;
+ gApp.store(&a);
  loadTrg(a);
  loadCustom(a);
  nextTarget(a);
@@ -214,5 +216,5 @@ void android_main(android_app*n){
   }
   usleep(16000);
  }
- gApp=nullptr;
+ gApp.store(nullptr);
 }
