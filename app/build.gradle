@@ -16,13 +16,12 @@ android {
     sourceSets { main { assets.srcDirs = ['src/main/assets']; jniLibs.srcDirs = ['src/main/jniLibs'] } }
     packaging { jniLibs { useLegacyPackaging = true } }
 }
-tasks.register('prepareNativeVision') {
-    doLast {
-        if (System.getProperty('os.name').toLowerCase().contains('windows')) {
-            exec { commandLine 'cmd', '/c', 'build-mediapipe.bat' }
-        } else {
-            exec { commandLine 'bash', 'build-mediapipe.sh' }
-        }
+tasks.register('prepareNativeVision', Exec) {
+    workingDir rootProject.projectDir
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        commandLine 'cmd', '/c', 'build-mediapipe.bat'
+    } else {
+        commandLine 'bash', 'build-mediapipe.sh'
     }
 }
 tasks.named('preBuild').configure { dependsOn('prepareNativeVision') }
