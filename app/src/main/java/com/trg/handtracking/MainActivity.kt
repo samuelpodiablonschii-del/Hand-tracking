@@ -363,12 +363,12 @@ class MainActivity : ComponentActivity() {
  companion object { init { System.loadLibrary("handtracking") } }
 }
 
-private class HandOverlay(context: android.content.Context) : View(context) {
+class HandOverlay(context: android.content.Context) : View(context) {
  var hands: List<FloatArray> = emptyList()
  private var sourceWidth = 0
  private var sourceHeight = 0
  var mirrored = true
- var showSkeleton = true
+ @Volatile var showSkeleton: Boolean = true
  var magicEnabled = false
  var magicGesture = ""
  private val density = resources.displayMetrics.density
