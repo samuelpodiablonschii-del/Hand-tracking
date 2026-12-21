@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
  private var candidateFrames = 0
  private var stableLabel = ""
  private var gameScore = 0
+ private var gameType = 0
  private var gameTargetIndex = 0
  private var gameStartedAt = 0L
  private var gameActive = false
@@ -147,15 +148,17 @@ class MainActivity : ComponentActivity() {
       child.setTextColor(if(active) Color.WHITE else 0xFFB5A7C9.toInt())
       child.background = if(active) panel(0xFF713BC2.toInt(),14) else null
      }
+     val previousMode = currentMode
      currentMode = name
      if (name == "GAME") {
+      gameType = if(previousMode == "GAME") (gameType + 1) % 3 else 0
       gameScore = 0
       gameTargetIndex = 0
       gameStartedAt = SystemClock.uptimeMillis()
       gameActive = true
       lastAcceptedGameLabel = ""
-      result.text = "SHOW: " + gameTargets[gameTargetIndex]
-      status.text = "GAME • SCORE 0"
+      result.text = if(gameType==1) "BOTH HANDS: " + gameTargets[gameTargetIndex] else "SHOW: " + gameTargets[gameTargetIndex]
+      status.text = arrayOf("SPELL SPRINT","MIRROR MATCH","QUICK DRAW")[gameType] + " • SCORE 0"
      } else {
       result.text = when(name) {
        "SIGNS" -> "SHOW YOUR HAND"
@@ -293,7 +296,7 @@ class MainActivity : ComponentActivity() {
    overlay.invalidate()
    if (labels.isEmpty()) {
     if(currentMode == "GAME") {
-     val secondsLeft = (45L - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
+     val secondsLeft = ((if(gameType==2) 30L else 45L) - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
      if(secondsLeft == 0L) gameActive = false
      result.text = if(gameActive) "SHOW: " + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
      status.text = if(gameActive) "GAME • SCORE $gameScore • " + secondsLeft + "s LEFT" else "ROUND COMPLETE • SCORE $gameScore"
@@ -311,14 +314,16 @@ class MainActivity : ComponentActivity() {
      "GAME" -> {
       val secondsLeft = (45L - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
       if(secondsLeft == 0L) gameActive = false
-      if(gameActive && stableLabel.isNotEmpty() && stableLabel == gameTargets[gameTargetIndex] && stableLabel != lastAcceptedGameLabel) {
+      val targetMatched = if(gameType==1) labels.size>=2 && labels[0]==gameTargets[gameTargetIndex] && labels[1]==gameTargets[gameTargetIndex]
+                          else stableLabel==gameTargets[gameTargetIndex]
+      if(gameActive && targetMatched && stableLabel.isNotEmpty() && stableLabel != lastAcceptedGameLabel) {
        gameScore++
        lastAcceptedGameLabel = stableLabel
        gameTargetIndex = (gameTargetIndex + 1) % gameTargets.size
       }
-      if(stableLabel != gameTargets[gameTargetIndex]) lastAcceptedGameLabel = ""
-      result.text = if(gameActive) "SHOW: " + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
-      status.text = if(gameActive) "SCORE $gameScore • ${secondsLeft}s LEFT • DETECTED: $label" else "ROUND COMPLETE • SCORE $gameScore"
+      if(!targetMatched) lastAcceptedGameLabel = ""
+      result.text = if(gameActive) (if(gameType==1) "BOTH HANDS: " else "SHOW: ") + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
+      status.text = if(gameActive) arrayOf("SPELL SPRINT","MIRROR MATCH","QUICK DRAW")[gameType] + " • SCORE $gameScore • ${secondsLeft}s LEFT • DETECTED: $label" else "ROUND COMPLETE • SCORE $gameScore"
      }
      "SWIPE" -> {
       result.text = if(swipe.isNotEmpty()) swipe else label
@@ -510,6 +515,10 @@ class HandOverlay(context: android.content.Context) : View(context) {
 
  private fun drawMagicSpell(canvas: Canvas, px: (Int)->Float, py: (Int)->Float) {
   val now=SystemClock.uptimeMillis()
+  if(holeState==2 || holeState==3) {
+   drawBlackHole(canvas,holeX,holeY,holeX,holeY)
+   return
+  }
   when(magicGesture) {
    "POINT" -> drawPointBeam(canvas,px,py)
    "OK" -> drawBlackHole(canvas,px(4),py(4),px(8),py(8))
