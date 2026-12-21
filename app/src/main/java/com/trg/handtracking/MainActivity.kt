@@ -42,6 +42,16 @@ class MainActivity : ComponentActivity() {
  private var provider: ProcessCameraProvider? = null
  private var tracker: HandLandmarker? = null
  private var front = true
+ private var currentMode = "SIGNS"
+ private var candidateLabel = ""
+ private var candidateFrames = 0
+ private var stableLabel = ""
+ private var gameScore = 0
+ private var gameTargetIndex = 0
+ private var lastAcceptedGameLabel = ""
+ private var previousWristX = Float.NaN
+ private var previousWristTime = 0L
+ private val gameTargets = arrayOf("OPEN PALM","FIST","VICTORY","POINT","THREE","OK")
  private external fun classifyLandmarks(points: FloatArray): String
 
  private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -120,7 +130,26 @@ class MainActivity : ComponentActivity() {
       child.setTextColor(if(active) Color.WHITE else 0xFFB5A7C9.toInt())
       child.background = if(active) panel(0xFF713BC2.toInt(),14) else null
      }
-     status.text = "$name MODE"
+     currentMode = name
+     overlay.magicEnabled = name == "MAGIC"
+     if (name == "GAME") {
+      gameScore = 0
+      gameTargetIndex = 0
+      lastAcceptedGameLabel = ""
+      result.text = "SHOW: " + gameTargets[gameTargetIndex]
+      status.text = "GAME • SCORE 0"
+     } else {
+      result.text = when(name) {
+       "SIGNS" -> "SHOW YOUR HAND"
+       "SWIPE" -> "MOVE YOUR HAND"
+       "STUDIO" -> "LIVE LANDMARK STUDIO"
+       "MAGIC" -> "CAST A GESTURE"
+       else -> "CUSTOM GESTURES"
+      }
+      status.text = "$name MODE • READY"
+     }
+     previousWristX = Float.NaN
+     previousWristTime = 0L
     }
    }
    dock.addView(item,LinearLayout.LayoutParams(0,-2,1f))
@@ -195,11 +224,85 @@ class MainActivity : ComponentActivity() {
    }
    points.add(data); labels.add(classifyLandmarks(data))
   }
+
+  val rawLabel = labels.firstOrNull() ?: ""
+  if (rawLabel.isNotEmpty()) {
+   if (rawLabel == candidateLabel) candidateFrames++ else {
+    candidateLabel = rawLabel
+    candidateFrames = 1
+   }
+   if (candidateFrames >= 3) stableLabel = rawLabel
+  } else {
+   candidateLabel = ""
+   candidateFrames = 0
+   stableLabel = ""
+   previousWristX = Float.NaN
+  }
+
+  var swipe = ""
+  if (currentMode == "SWIPE" && points.isNotEmpty()) {
+   val x = points[0][0]
+   val now = SystemClock.uptimeMillis()
+   if (!previousWristX.isNaN() && now-previousWristTime in 60..650) {
+    val dx = x-previousWristX
+    if (kotlin.math.abs(dx) > 0.22f) swipe = if(dx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
+   }
+   previousWristX = x
+   previousWristTime = now
+  }
+
   runOnUiThread {
    if(isFinishing || isDestroyed) return@runOnUiThread
-   overlay.hands = points; overlay.invalidate()
-   if(labels.isEmpty()) { result.text = "SHOW YOUR HAND"; status.text = "CAMERA LIVE  •  NO HAND DETECTED" }
-   else { result.text = labels.joinToString("  +  "); status.text = "HAND DETECTED  •  " + labels.size + " TRACKED" }
+   overlay.hands = points
+   overlay.magicEnabled = currentMode == "MAGIC"
+   overlay.invalidate()
+   if (labels.isEmpty()) {
+    result.text = "SHOW YOUR HAND"
+    status.text = if(currentMode == "GAME") "GAME • SCORE $gameScore • FIND " + gameTargets[gameTargetIndex]
+                  else if(currentMode == "MAGIC") "MAGIC • SHOW A GESTURE" else "CAMERA LIVE • NO HAND DETECTED"
+   } else {
+    val label = if(stableLabel.isNotEmpty()) stableLabel else "…"
+    when(currentMode) {
+     "SIGNS" -> {
+      result.text = labels.joinToString("  +  ")
+      status.text = "SIGN RECOGNITION • " + labels.size + " HAND(S)"
+     }
+     "GAME" -> {
+      if(stableLabel.isNotEmpty() && stableLabel == gameTargets[gameTargetIndex] && stableLabel != lastAcceptedGameLabel) {
+       gameScore++
+       lastAcceptedGameLabel = stableLabel
+       gameTargetIndex = (gameTargetIndex + 1) % gameTargets.size
+      }
+      if(stableLabel != gameTargets[gameTargetIndex]) lastAcceptedGameLabel = ""
+      result.text = "SHOW: " + gameTargets[gameTargetIndex]
+      status.text = "SCORE $gameScore • DETECTED: $label"
+     }
+     "SWIPE" -> {
+      result.text = if(swipe.isNotEmpty()) swipe else label
+      status.text = if(swipe.isNotEmpty()) "SWIPE DETECTED" else "MOVE YOUR HAND LEFT OR RIGHT"
+     }
+     "STUDIO" -> {
+      result.text = label
+      status.text = "STUDIO • " + points.size + " HAND(S) • 21 LANDMARKS EACH"
+     }
+     "MAGIC" -> {
+      result.text = when(stableLabel) {
+       "OPEN PALM" -> "✦ SHIELD ✦"
+       "FIST" -> "✧ ENERGY ✧"
+       "VICTORY" -> "✦ SPARKS ✦"
+       "POINT" -> "✧ ARC BOLT ✧"
+       "THREE" -> "✦ TRIPLE ORBIT ✦"
+       "OK" -> "✧ PORTAL ✧"
+       else -> label
+      }
+      status.text = "MAGIC ACTIVE • HOLD A GESTURE"
+     }
+     else -> {
+      result.text = labels.joinToString("  +  ")
+      status.text = "CUSTOM • " + labels.size + " HAND(S) TRACKED"
+     }
+    }
+   }
   }
  }
 
