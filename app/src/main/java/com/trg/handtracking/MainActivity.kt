@@ -104,10 +104,10 @@ class MainActivity : ComponentActivity() {
    setTextColor(Color.WHITE); gravity = Gravity.CENTER
    setPadding(dp(13),dp(11),dp(13),dp(11)); background = panel(0xE817102B.toInt(),24)
    setOnClickListener {
-    overlay.showSkeleton = !overlay.showSkeleton
-    text = if(overlay.showSkeleton) "SKELETON: ON" else "SKELETON: OFF"
-    background = panel(if(overlay.showSkeleton) 0xE817102B.toInt() else 0xFF713BC2.toInt(),24)
-    overlay.invalidate()
+    val visible = !this@MainActivity.overlay.isSkeletonVisible()
+    this@MainActivity.overlay.setSkeletonVisible(visible)
+    text = if(visible) "SKELETON: ON" else "SKELETON: OFF"
+    background = panel(if(visible) 0xE817102B.toInt() else 0xFF713BC2.toInt(),24)
    }
   }
   val skeletonParams = FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END)
@@ -368,7 +368,12 @@ class HandOverlay(context: android.content.Context) : View(context) {
  private var sourceWidth = 0
  private var sourceHeight = 0
  var mirrored = true
- @Volatile var showSkeleton: Boolean = true
+ @Volatile private var skeletonVisible: Boolean = true
+ fun isSkeletonVisible(): Boolean = skeletonVisible
+ fun setSkeletonVisible(visible: Boolean) {
+  skeletonVisible = visible
+  postInvalidateOnAnimation()
+ }
  var magicEnabled = false
  var magicGesture = ""
  private val density = resources.displayMetrics.density
@@ -416,7 +421,7 @@ class HandOverlay(context: android.content.Context) : View(context) {
     return (if(mirrored) 1f-mapped else mapped)*width
    }
    fun y(i:Int): Float = ((hand[i*3+1]-cropY)/visibleH).coerceIn(-0.15f,1.15f)*height
-   if(showSkeleton) {
+   if(skeletonVisible) {
     for(edge in edges) {
      val a=edge[0]; val b=edge[1]; val group=edge[2]
      canvas.drawLine(x(a),y(a),x(b),y(b),shadow)
