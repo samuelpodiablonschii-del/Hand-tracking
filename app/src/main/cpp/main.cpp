@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
+#include <cstdint>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -123,12 +124,12 @@ static void render(App&a){
  }
  box(b,0,0,b.width,scale*28,dark);drawText(b,scale*8,scale*9,a.title,scale,white);
  drawText(b,scale*8,scale*42,a.status,scale,white);
- a.gesture=hands.empty()?"NO HANDS":hands[0].label;if(hands.size()>1)a.gesture+=" + "+hands[1].label;
+ a.gesture=hands.empty()?"NO HANDS":hands[0].label;if(hands.size()>1)a.gesture+=" + "+hands[1].label;if(a.mode==5&&a.customReady&&!hands.empty()&&handSimilarity(a.customPose,hands[0])>.91f)a.gesture="CUSTOM MATCH";
  box(b,scale*6,scale*62,b.width-scale*12,scale*28,dark);drawText(b,scale*12,scale*72,a.gesture,scale,white);
  if(a.mode==0&&!a.sequence.empty())drawText(b,scale*12,scale*104,a.sequence,scale,purple);
  if(a.mode==1){disk(b,(int)(a.targetX*b.width),(int)(a.targetY*b.height),scale*9,rgba(255,80,120));drawText(b,scale*12,scale*104,"SCORE "+std::to_string(a.score),scale,white);}
  if(a.mode==4)for(auto&p:a.trails)disk(b,(int)(p.x*b.width),(int)(p.y*b.height),std::max(1,(int)(scale*4*p.life)),rgba(255,140,255));
- if(a.mode==5){box(b,b.width-scale*170,scale*36,scale*160,scale*25,rgba(90,45,145));drawText(b,b.width-scale*160,scale*44,a.recording?"HOLD POSE":"RECORD",scale,white);}
+ if(a.mode==5){int by=(int)(b.height*.085f);box(b,(int)(b.width*.70f),by,(int)(b.width*.27f),(int)(b.height*.045f),rgba(90,45,145));drawText(b,(int)(b.width*.72f),by+scale*8,a.recording?"HOLD POSE":"RECORD",scale,white);}
  const int margin=scale*7,gap=scale*4,bw=(b.width-margin*2-gap*2)/3,bh=scale*27;
  for(int i=0;i<6&&i<(int)a.modes.size();i++){int col=i%3,row=i/3,x=margin+col*(bw+gap),y=b.height-scale*66+row*(bh+gap);box(b,x,y,bw,bh,i==a.mode?rgba(105,65,175):rgba(38,35,52));drawText(b,x+scale*4,y+scale*9,a.modes[i].title,scale,white);}
  ANativeWindow_unlockAndPost(a.native->window);
