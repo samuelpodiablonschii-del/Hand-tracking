@@ -384,10 +384,10 @@ private class HandOverlay(context: android.content.Context) : View(context) {
  private val edges = arrayOf(
   intArrayOf(0,1,0),intArrayOf(1,2,0),intArrayOf(2,3,0),intArrayOf(3,4,0),
   intArrayOf(0,5,1),intArrayOf(5,6,1),intArrayOf(6,7,1),intArrayOf(7,8,1),
-  intArrayOf(9,10,2),intArrayOf(10,11,2),intArrayOf(11,12,2),
-  intArrayOf(13,14,3),intArrayOf(14,15,3),intArrayOf(15,16,3),
-  intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
-  intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5),intArrayOf(0,17,5)
+  intArrayOf(0,9,2),intArrayOf(9,10,2),intArrayOf(10,11,2),intArrayOf(11,12,2),
+  intArrayOf(0,13,3),intArrayOf(13,14,3),intArrayOf(14,15,3),intArrayOf(15,16,3),
+  intArrayOf(0,17,4),intArrayOf(17,18,4),intArrayOf(18,19,4),intArrayOf(19,20,4),
+  intArrayOf(5,9,5),intArrayOf(9,13,5),intArrayOf(13,17,5),intArrayOf(5,17,5)
  )
  fun updateHands(next: List<FloatArray>, frameWidth: Int, frameHeight: Int) {
   sourceWidth = frameWidth
@@ -428,8 +428,33 @@ private class HandOverlay(context: android.content.Context) : View(context) {
     }
    }
    if(magicEnabled) {
-    val maxRadius=(38f+phase*54f)*density
-    ring.alpha=(220*(1f-phase)).toInt().coerceIn(0,220)
+    val maxRadius=(48f+phase*76f)*density
+    val centerX=(x(5)+x(9)+x(13)+x(17))*0.25f
+    val centerY=(y(5)+y(9)+y(13)+y(17))*0.25f
+    val spellRadius=maxRadius*1.35f
+    ring.alpha=(225*(1f-phase*0.45f)).toInt().coerceIn(0,225)
+    // Layered rotating spell-circle, segmented runes and a bright radial particle field.
+    val spellBounds=android.graphics.RectF(centerX-spellRadius,centerY-spellRadius,centerX+spellRadius,centerY+spellRadius)
+    for(layer in 0 until 3) {
+     ring.strokeWidth=(if(layer==0) 3.2f else 1.4f)*density
+     canvas.drawCircle(centerX,centerY,spellRadius*(1f-layer*0.19f),ring)
+    }
+    for(mark in 0 until 12) {
+     val start=phase*360f+mark*30f
+     canvas.drawArc(spellBounds,start,13f,false,ring)
+     val angle=start*Math.PI/180.0
+     val r=spellRadius*(0.82f+0.12f*(mark%2))
+     val sx=centerX+kotlin.math.cos(angle).toFloat()*r
+     val sy=centerY+kotlin.math.sin(angle).toFloat()*r
+     canvas.drawCircle(sx,sy,(2.5f+1.5f*(mark%3))*density,glow)
+    }
+    for(particle in 0 until 24) {
+     val angle=particle*Math.PI*2.0/24.0-phase*Math.PI*3.0
+     val orbit=spellRadius*(0.58f+0.42f*((particle%5)/4f))
+     val sx=centerX+kotlin.math.cos(angle).toFloat()*orbit
+     val sy=centerY+kotlin.math.sin(angle).toFloat()*orbit
+     canvas.drawCircle(sx,sy,(1.8f+2.2f*((particle%4)/3f))*density,glow)
+    }
     when(magicGesture) {
      "OPEN PALM" -> {
       val cx=x(9); val cy=y(9)
