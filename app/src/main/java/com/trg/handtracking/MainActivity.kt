@@ -181,7 +181,12 @@ class MainActivity : ComponentActivity() {
   try {
    val options = HandLandmarker.HandLandmarkerOptions.builder()
     .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
-    .setRunningMode(RunningMode.VIDEO).setNumHands(2).build()
+    .setRunningMode(RunningMode.VIDEO)
+    .setNumHands(2)
+    .setMinHandDetectionConfidence(0.65f)
+    .setMinHandPresenceConfidence(0.65f)
+    .setMinTrackingConfidence(0.70f)
+    .build()
    tracker = HandLandmarker.createFromOptions(this,options)
    val future = ProcessCameraProvider.getInstance(this)
    future.addListener({
@@ -226,13 +231,13 @@ class MainActivity : ComponentActivity() {
    val frameTime = timestamp.updateAndGet { previous -> maxOf(now,previous+1L) }
    val detected = tracker!!.detectForVideo(mpImage,rotation,frameTime)
    val rotated = proxy.imageInfo.rotationDegrees % 180 != 0
-   publish(detected, if(rotated) proxy.height else proxy.width, if(rotated) proxy.width else proxy.height)
+   publish(detected, if(rotated) proxy.height else proxy.width, if(rotated) proxy.width else proxy.height, proxy.imageInfo.rotationDegrees)
   } catch(e: Exception) {
    runOnUiThread { status.text = "TRACKING ERROR"; result.text = e.message ?: "FRAME ERROR" }
   } finally { mpImage?.close(); proxy.close() }
  }
 
- private fun publish(detected: HandLandmarkerResult, sourceWidth: Int, sourceHeight: Int) {
+ private fun publish(detected: HandLandmarkerResult, sourceWidth: Int, sourceHeight: Int, rotationDegrees: Int) {
   val points = ArrayList<FloatArray>()
   val labels = ArrayList<String>()
   for(hand in detected.landmarks()) {
@@ -282,7 +287,7 @@ class MainActivity : ComponentActivity() {
 
   runOnUiThread {
    if(isFinishing || isDestroyed) return@runOnUiThread
-   overlay.updateHands(points, sourceWidth, sourceHeight)
+   overlay.updateHands(points, sourceWidth, sourceHeight, rotationDegrees)
    overlay.magicEnabled = currentMode == "MAGIC"
    overlay.magicGesture = stableLabel
    overlay.invalidate()
@@ -367,6 +372,7 @@ class HandOverlay(context: android.content.Context) : View(context) {
  var hands: List<FloatArray> = emptyList()
  private var sourceWidth = 0
  private var sourceHeight = 0
+ var rotationDegrees = 0
  var mirrored = true
  @Volatile private var skeletonVisible: Boolean = true
  fun isSkeletonVisible(): Boolean = skeletonVisible
@@ -467,13 +473,23 @@ class HandOverlay(context: android.content.Context) : View(context) {
   }
  }
 
- fun updateHands(next: List<FloatArray>, frameWidth: Int, frameHeight: Int) {
+ fun updateHands(next: List<FloatArray>, frameWidth: Int, frameHeight: Int, frameRotation: Int) {
   sourceWidth = frameWidth
   sourceHeight = frameHeight
+  rotationDegrees = ((frameRotation % 360) + 360) % 360
+  // Adaptive landmark smoothing: suppress tiny detector jitter but keep fast
+  // hand movements responsive. Reset naturally when a hand disappears.
   hands = next.mapIndexed { index, incoming ->
    val old = hands.getOrNull(index)
-   if(old != null && old.size == incoming.size) FloatArray(incoming.size) { i -> old[i]*0.32f + incoming[i]*0.68f }
-   else incoming.copyOf()
+   if(old != null && old.size == incoming.size) FloatArray(incoming.size) { i ->
+    val delta = kotlin.math.abs(incoming[i] - old[i])
+    val alpha = when {
+     delta < 0.008f -> 0.24f
+     delta < 0.035f -> 0.48f
+     else -> 0.82f
+    }
+    old[i] + (incoming[i] - old[i]) * alpha
+   } else incoming.copyOf()
   }
  }
 
@@ -499,11 +515,24 @@ class HandOverlay(context: android.content.Context) : View(context) {
    offsetY = 0f
   }
   for((handIndex,hand) in hands.withIndex()) {
-   fun x(i:Int): Float {
-    val normalized = hand[i*3].coerceIn(0f,1f)
-    return offsetX + (if(mirrored) 1f-normalized else normalized)*contentWidth
+   // MediaPipe returns landmarks in the original, unrotated ImageProxy
+   // coordinate system even when ImageProcessingOptions rotates inference.
+   // Rotate normalized points into the same upright orientation as PreviewView.
+   fun uprightPoint(i: Int): Pair<Float,Float> {
+    val rawX = hand[i*3].coerceIn(0f,1f)
+    val rawY = hand[i*3+1].coerceIn(0f,1f)
+    return when(rotationDegrees) {
+     90 -> (1f-rawY) to rawX
+     180 -> (1f-rawX) to (1f-rawY)
+     270 -> rawY to (1f-rawX)
+     else -> rawX to rawY
+    }
    }
-   fun y(i:Int): Float = offsetY + hand[i*3+1].coerceIn(0f,1f)*contentHeight
+   fun x(i:Int): Float {
+    val point = uprightPoint(i)
+    return offsetX + (if(mirrored) 1f-point.first else point.first)*contentWidth
+   }
+   fun y(i:Int): Float = offsetY + uprightPoint(i).second*contentHeight
    if(skeletonVisible) {
     for(edge in edges) {
      val a=edge[0]; val b=edge[1]; val group=edge[2]
