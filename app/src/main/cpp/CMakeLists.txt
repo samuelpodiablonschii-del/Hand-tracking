@@ -18,6 +18,4 @@ target_include_directories(handtracking PRIVATE "${NATIVE_APP_GLUE}" "${CMAKE_CU
 target_compile_options(handtracking PRIVATE -Wall -Wextra -Wno-unused-parameter -fexceptions -frtti -O2)
 find_library(android-lib android)
 find_library(log-lib log)
-find_library(camera-lib camera2ndk)
-find_library(media-lib mediandk)
-target_link_libraries(handtracking PRIVATE native_app_glue hand_landmarker ${android-lib} ${log-lib} ${camera-lib} ${media-lib})
+target_link_libraries(handtracking PRIVATE native_app_glue hand_landmarker ${android-lib} ${log-lib})
