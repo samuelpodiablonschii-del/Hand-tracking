@@ -187,7 +187,6 @@ Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,
 }
 
 void android_main(android_app*n){
- app_dummy();
  App a;
  a.native=n;
  a.customPath=std::string(n->activity->internalDataPath)+"/custom_pose.csv";
@@ -202,7 +201,7 @@ void android_main(android_app*n){
  while(running){
   int events=0;
   android_poll_source*src=nullptr;
-  while(ALooper_pollAll(0,nullptr,&events,(void**)&src)>=0){
+  while(ALooper_pollOnce(0,nullptr,&events,(void**)&src)>=0){
    if(src)src->process(n,src);
    if(n->destroyRequested){running=false;break;}
   }
