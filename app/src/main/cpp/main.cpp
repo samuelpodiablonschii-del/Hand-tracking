@@ -156,10 +156,9 @@ static void render(App&a){
  // Header
  roundedBox(b,unit*5,unit*5,w-unit*10,unit*34,unit*8,rgba(22,16,38));
  disk(b,unit*18,unit*22,unit*5,purple);
- drawText(b,unit*30,unit*14,"MAGIC SIGNS",unit,white);
- drawTextClipped(b,w-unit*150,unit*16,"LIVE HAND TRACKING",unit,muted,unit*135);
- roundedBox(b,w-unit*67,unit*8,unit*59,unit*25,unit*6,rgba(104,58,166));
- drawText(b,w-unit*60,unit*17,"FLIP",unit,white);
+ drawText(b,unit*8,unit*14,"MAGIC SIGNS",unit,white);
+ roundedBox(b,w-unit*43,unit*8,unit*38,unit*25,unit*6,rgba(104,58,166));
+ drawText(b,w-unit*39,unit*17,"FLIP",unit,white);
  // Status pill
  roundedBox(b,unit*9,contentTop+unit*8,w-unit*18,unit*23,unit*7,rgba(19,14,34,225));
  disk(b,unit*21,contentTop+unit*19,unit*3,hands.empty()?pink:green);
