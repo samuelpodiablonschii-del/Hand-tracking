@@ -131,8 +131,6 @@ public final class TrackingActivity extends NativeActivity {
             nativeOnFrame(argb, bitmap.getWidth(), bitmap.getHeight());
             MPImage mpImage = new BitmapImageBuilder(bitmap).build();
             landmarker.detectAsync(mpImage, SystemClock.uptimeMillis());
-            mpImage.close();
-            bitmap.recycle();
         } catch (Exception ignored) {
         } finally {
             image.close();
@@ -166,19 +164,23 @@ public final class TrackingActivity extends NativeActivity {
     private static int clamp(int value) { return Math.max(0, Math.min(255, value)); }
 
     private void onResult(HandLandmarkerResult result, MPImage input) {
-        List<List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> hands = result.landmarks();
-        int count = Math.min(2, hands.size());
-        float[] coordinates = new float[count * 63];
-        for (int h = 0; h < count; h++) {
-            List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark> points = hands.get(h);
-            for (int p = 0; p < 21 && p < points.size(); p++) {
-                int offset = h * 63 + p * 3;
-                coordinates[offset] = 1.0f - points.get(p).x();
-                coordinates[offset + 1] = points.get(p).y();
-                coordinates[offset + 2] = points.get(p).z();
+        try {
+            List<List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> hands = result.landmarks();
+            int count = Math.min(2, hands.size());
+            float[] coordinates = new float[count * 63];
+            for (int h = 0; h < count; h++) {
+                List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark> points = hands.get(h);
+                for (int p = 0; p < 21 && p < points.size(); p++) {
+                    int offset = h * 63 + p * 3;
+                    coordinates[offset] = 1.0f - points.get(p).x();
+                    coordinates[offset + 1] = points.get(p).y();
+                    coordinates[offset + 2] = points.get(p).z();
+                }
             }
+            nativeOnLandmarks(coordinates, count);
+        } finally {
+            input.close();
         }
-        nativeOnLandmarks(coordinates, count);
     }
 
     private void closeTracking() {
