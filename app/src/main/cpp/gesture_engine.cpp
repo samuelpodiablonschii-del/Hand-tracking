@@ -17,8 +17,8 @@ float angle(const HandPoint& a, const HandPoint& b, const HandPoint& c) {
     return std::acos(std::clamp(dot/lengths,-1.0f,1.0f))*57.29578f;
 }
 
-// MediaPipe indices: MCP, PIP, DIP, tip. Requiring both joints to be
-// extended and the tip to move beyond the middle joint reduces false positives.
+// MediaPipe indices: MCP, PIP, DIP, tip. Check both finger joints;
+// testing only the DIP makes curled fingers look extended.
 bool fingerExtended(const HandPose& h, int mcp, int pip, int dip, int tip) {
     const float wristToTip=dist(h.points[tip],h.points[0]);
     const float wristToPip=dist(h.points[pip],h.points[0]);
@@ -44,7 +44,7 @@ std::string classifyHand(const HandPose& h) {
                          thumbTipToWrist>thumbJointToWrist*1.08f;
     const bool thumbTouchesIndex=dist(h.points[4],h.points[8])<palmWidth*0.42f;
 
-    // Specific poses first, then broader shapes.
+    // Recognise the most specific poses before broad shapes.
     if(thumbTouchesIndex && middle && ring && little) return "OK";
     if(index && middle && ring && little) return "OPEN PALM";
     if(index && middle && !ring && !little) return "VICTORY";
