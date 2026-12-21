@@ -2,9 +2,6 @@
 #include <android/log.h>
 #include <android/asset_manager.h>
 #include <android/native_window.h>
-#include <camera/NdkCameraManager.h>
-#include <camera/NdkCameraMetadata.h>
-#include <media/NdkImageReader.h>
 #include <jni.h>
 #include <unistd.h>
 #include <algorithm>
@@ -23,7 +20,6 @@
 #include <vector>
 #include "gesture_engine.h"
 #include "trgvm/TRG-VM.h"
-#include "mediapipe/tasks/c/vision/hand_landmarker/hand_landmarker.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR,"HandTracking",__VA_ARGS__)
 struct Mode{std::string id,title,description;};
@@ -38,14 +34,8 @@ struct App{
  int64_t stableAt=0,lastSequenceAt=0,lastSwipeAt=0;std::string lastStable;uint32_t randomState=0x9E3779B9u;
  int width=0,height=0;
 };
-struct Camera{
- App* app=nullptr;ACameraManager* manager=nullptr;ACameraDevice* device=nullptr;
- ACameraCaptureSession* session=nullptr;AImageReader* reader=nullptr;ANativeWindow* readerWindow=nullptr;
- ACaptureSessionOutputContainer* outputs=nullptr;ACaptureSessionOutput* output=nullptr;
- ACameraOutputTarget* target=nullptr;ACaptureRequest* request=nullptr;
- MpHandLandmarkerPtr landmarker=nullptr;std::thread imageThread;std::atomic<bool> stop{false};
- int orientation=90;std::string modelPath;
-};
+static App* gApp=nullptr;
+static void updateModes(App&,const std::vector<HandPose>&);
 static int64_t nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 static void saveBytes(const std::string&p,const std::vector<uint8_t>&d){std::ofstream f(p,std::ios::binary);if(f)f.write((const char*)d.data(),d.size());}
 static bool copyAsset(AAssetManager*m,const char*n,const std::string&p){AAsset*a=AAssetManager_open(m,n,AASSET_MODE_BUFFER);if(!a)return false;size_t z=(size_t)AAsset_getLength(a);std::vector<uint8_t>d(z);int q=AAsset_read(a,d.data(),z);AAsset_close(a);if(q<0||(size_t)q!=z)return false;saveBytes(p,d);return true;}
@@ -140,78 +130,67 @@ static void render(App&a){
  ANativeWindow_unlockAndPost(a.native->window);
 }
 
-static bool createLandmarker(Camera&c){
- HandLandmarkerOptions o{};o.base_options.model_asset_path=c.modelPath.c_str();o.base_options.delegate=CPU;
- o.base_options.host_environment=HOST_ENVIRONMENT_ANDROID;o.base_options.host_system=HOST_SYSTEM_ANDROID;o.base_options.host_version="2";
- o.running_mode=VIDEO;o.num_hands=2;o.min_hand_detection_confidence=.55f;o.min_hand_presence_confidence=.55f;o.min_tracking_confidence=.5f;
- char*err=nullptr;MpStatus s=MpHandLandmarkerCreate(&o,&c.landmarker,&err);if(s!=kMpOk){c.app->status=std::string("MODEL ERROR ")+(err?err:"");std::free(err);return false;}return true;
-}
-static std::vector<uint8_t> convertYuv(Camera&c,AImage*i,int&ow,int&oh){
- int w=0,h=0;AImage_getWidth(i,&w);AImage_getHeight(i,&h);
- uint8_t *yp=nullptr,*up=nullptr,*vp=nullptr;int ylen=0,ulen=0,vlen=0,yr=0,ur=0,vr=0,ys=1,us=1,vs=1;
- AImage_getPlaneData(i,0,&yp,&ylen);AImage_getPlaneData(i,1,&up,&ulen);AImage_getPlaneData(i,2,&vp,&vlen);
- AImage_getPlaneRowStride(i,0,&yr);AImage_getPlaneRowStride(i,1,&ur);AImage_getPlaneRowStride(i,2,&vr);
- AImage_getPlanePixelStride(i,0,&ys);AImage_getPlanePixelStride(i,1,&us);AImage_getPlanePixelStride(i,2,&vs);
- if(!yp||!up||!vp)return {};bool rot=c.orientation==90||c.orientation==270;ow=rot?h:w;oh=rot?w:h;std::vector<uint8_t>rgb((size_t)ow*oh*3);
- for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-  int Y=yp[y*yr+x*ys]&255,U=up[(y/2)*ur+(x/2)*us]&255,V=vp[(y/2)*vr+(x/2)*vs]&255,C=std::max(0,Y-16),D=U-128,E=V-128;
-  int R=std::clamp((298*C+409*E+128)>>8,0,255),G=std::clamp((298*C-100*D-208*E+128)>>8,0,255),B=std::clamp((298*C+516*D+128)>>8,0,255);
-  int dx=x,dy=y;if(c.orientation==90){dx=h-1-y;dy=x;}else if(c.orientation==270){dx=y;dy=w-1-x;}else if(c.orientation==180){dx=w-1-x;dy=h-1-y;}dx=ow-1-dx;
-  size_t p=((size_t)dy*ow+dx)*3;rgb[p]=R;rgb[p+1]=G;rgb[p+2]=B;
- }return rgb;
-}
-static void imageAvailable(void*ctx,AImageReader*r){
- auto*c=(Camera*)ctx;AImage*i=nullptr;if(AImageReader_acquireLatestImage(r,&i)!=AMEDIA_OK||!i)return;
- int w=0,h=0;auto rgb=convertYuv(*c,i,w,h);AImage_delete(i);if(rgb.empty())return;
- MpImagePtr mp=nullptr;char*err=nullptr;if(MpImageCreateFromUint8Data(kMpImageFormatSrgb,w,h,rgb.data(),(int)rgb.size(),&mp,&err)!=kMpOk){std::free(err);return;}
- HandLandmarkerResult result{};MpStatus status=MpHandLandmarkerDetectForVideo(c->landmarker,mp,nullptr,nowMs(),&result,&err);MpImageFree(mp);
- if(status!=kMpOk){c->app->status="TRACKING ERROR";std::free(err);return;}
- std::vector<HandPose>hands;
- for(uint32_t n=0;n<result.hand_landmarks_count&&n<2;n++){HandPose hnd;auto&list=result.hand_landmarks[n];for(uint32_t j=0;j<21&&j<list.landmarks_count;j++)hnd.points[j]={list.landmarks[j].x,list.landmarks[j].y,list.landmarks[j].z};
-  if(n<result.handedness_count&&result.handedness[n].categories_count&&result.handedness[n].categories[0].category_name)hnd.handedness=result.handedness[n].categories[0].category_name;
-  hnd.label=classifyHand(hnd);hands.push_back(hnd);}
- MpHandLandmarkerCloseResult(&result);{std::lock_guard<std::mutex>l(c->app->mutex);c->app->rgb=std::move(rgb);c->app->imageW=w;c->app->imageH=h;c->app->imageReady=true;c->app->hands=hands;}
- updateModes(*c->app,hands);
-}
-static void imageLoop(Camera*c){ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);AImageReader_ImageListener l{c,imageAvailable};AImageReader_setImageListener(c->reader,&l);while(!c->stop.load())ALooper_pollAll(40,nullptr,nullptr,nullptr);}
-static void disconnected(void*ctx,ACameraDevice*){((Camera*)ctx)->app->status="CAMERA DISCONNECTED";}
-static void camError(void*ctx,ACameraDevice*,int e){((Camera*)ctx)->app->status="CAMERA ERROR "+std::to_string(e);}
-static void sessionReady(void*ctx,ACameraCaptureSession*s){auto*c=(Camera*)ctx;int id=0;if(c->request)ACameraCaptureSession_setRepeatingRequest(s,nullptr,1,&c->request,&id);}
-static void sessionClosed(void*,ACameraCaptureSession*){}
-static void sessionActive(void*ctx,ACameraCaptureSession*){((Camera*)ctx)->app->status="TRACKING ACTIVE";}
-static bool startCamera(Camera&c){
- c.manager=ACameraManager_create();if(!c.manager)return false;ACameraIdList*ids=nullptr;if(ACameraManager_getCameraIdList(c.manager,&ids)!=ACAMERA_OK||!ids)return false;std::string id;
- for(int n=0;n<ids->numCameras;n++){ACameraMetadata*m=nullptr;if(ACameraManager_getCameraCharacteristics(c.manager,ids->cameraIds[n],&m)!=ACAMERA_OK)continue;ACameraMetadata_const_entry e{};
-  if(ACameraMetadata_getConstEntry(m,ACAMERA_LENS_FACING,&e)==ACAMERA_OK&&e.data.u8[0]==ACAMERA_LENS_FACING_FRONT){id=ids->cameraIds[n];ACameraMetadata_const_entry o{};if(ACameraMetadata_getConstEntry(m,ACAMERA_SENSOR_ORIENTATION,&o)==ACAMERA_OK)c.orientation=o.data.i32[0];ACameraMetadata_free(m);break;}ACameraMetadata_free(m);}
- ACameraManager_deleteCameraIdList(ids);if(id.empty()){c.app->status="NO FRONT CAMERA";return false;}
- if(AImageReader_new(640,480,AIMAGE_FORMAT_YUV_420_888,3,&c.reader)!=AMEDIA_OK)return false;AImageReader_getWindow(c.reader,&c.readerWindow);if(!createLandmarker(c))return false;
- c.imageThread=std::thread(imageLoop,&c);ACameraDevice_StateCallbacks dc{&c,disconnected,camError};if(ACameraManager_openCamera(c.manager,id.c_str(),&dc,&c.device)!=ACAMERA_OK)return false;
- ACaptureSessionOutputContainer_create(&c.outputs);ACaptureSessionOutput_create(c.readerWindow,&c.output);ACaptureSessionOutputContainer_add(c.outputs,c.output);
- ACameraOutputTarget_create(c.readerWindow,&c.target);ACameraDevice_createCaptureRequest(c.device,TEMPLATE_PREVIEW,&c.request);ACaptureRequest_addTarget(c.request,c.target);
- ACameraCaptureSession_stateCallbacks sc{&c,sessionClosed,sessionReady,sessionActive};if(ACameraDevice_createCaptureSession(c.device,c.outputs,&sc,&c.session)!=ACAMERA_OK)return false;
- c.app->status="OPENING CAMERA";return true;
-}
-static void stopCamera(Camera&c){
- c.stop=true;if(c.session){ACameraCaptureSession_stopRepeating(c.session);ACameraCaptureSession_close(c.session);c.session=nullptr;}if(c.device){ACameraDevice_close(c.device);c.device=nullptr;}
- if(c.imageThread.joinable())c.imageThread.join();if(c.landmarker){char*e=nullptr;MpHandLandmarkerClose(c.landmarker,&e);std::free(e);c.landmarker=nullptr;}
- if(c.request)ACaptureRequest_free(c.request);if(c.target)ACameraOutputTarget_free(c.target);if(c.output)ACaptureSessionOutput_free(c.output);if(c.outputs)ACaptureSessionOutputContainer_free(c.outputs);
- if(c.reader)AImageReader_delete(c.reader);if(c.manager)ACameraManager_delete(c.manager);
-}
-static JNIEnv* envFor(JavaVM*vm,bool&attached){JNIEnv*e=nullptr;attached=false;if(vm->GetEnv((void**)&e,JNI_VERSION_1_6)!=JNI_OK){if(vm->AttachCurrentThread(&e,nullptr)==JNI_OK)attached=true;}return e;}
-static bool permission(ANativeActivity*a){bool attached=false;JNIEnv*e=envFor(a->vm,attached);if(!e)return false;jclass c=e->GetObjectClass(a->clazz);jmethodID m=e->GetMethodID(c,"checkSelfPermission","(Ljava/lang/String;)I");jstring p=e->NewStringUTF("android.permission.CAMERA");bool ok=e->CallIntMethod(a->clazz,m,p)==0;e->DeleteLocalRef(p);e->DeleteLocalRef(c);if(attached)a->vm->DetachCurrentThread();return ok;}
-static void requestPermission(ANativeActivity*a){bool attached=false;JNIEnv*e=envFor(a->vm,attached);if(!e)return;jclass c=e->GetObjectClass(a->clazz);jmethodID m=e->GetMethodID(c,"requestPermissions","([Ljava/lang/String;I)V");jclass sc=e->FindClass("java/lang/String");jobjectArray ar=e->NewObjectArray(1,sc,nullptr);jstring p=e->NewStringUTF("android.permission.CAMERA");e->SetObjectArrayElement(ar,0,p);e->CallVoidMethod(a->clazz,m,ar,4102);e->DeleteLocalRef(p);e->DeleteLocalRef(ar);e->DeleteLocalRef(sc);e->DeleteLocalRef(c);if(attached)a->vm->DetachCurrentThread();}
 static void onCommand(android_app*n,int32_t cmd){auto*a=(App*)n->userData;if(cmd==APP_CMD_INIT_WINDOW&&n->window){a->windowReady=true;ANativeWindow_setBuffersGeometry(n->window,0,0,WINDOW_FORMAT_RGBA_8888);}else if(cmd==APP_CMD_TERM_WINDOW)a->windowReady=false;}
 static int onInput(android_app*n,AInputEvent*e){auto*a=(App*)n->userData;if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;if((AMotionEvent_getAction(e)&AMOTION_EVENT_ACTION_MASK)!=AMOTION_EVENT_ACTION_DOWN)return 1;
  float x=AMotionEvent_getX(e,0)/std::max(1,a->width),y=AMotionEvent_getY(e,0)/std::max(1,a->height);if(y>.82f&&a->modes.size()==6){float margin=.025f,gap=.012f,bw=(1-2*margin-2*gap)/3;int col=std::clamp((int)((x-margin)/(bw+gap)),0,2),row=std::clamp((int)((y-.82f)/.075f),0,1);a->mode=row*3+col;a->status=a->modes[a->mode].description;}else if(a->mode==5&&y>.085f&&y<.13f&&x>.7f){a->recording=true;a->status="HOLD YOUR POSE";}return 1;}
-void android_main(android_app*n){
- app_dummy();App a;a.native=n;a.customPath=std::string(n->activity->internalDataPath)+"/custom_pose.csv";loadTrg(a);loadCustom(a);nextTarget(a);
- Camera c;c.app=&a;c.modelPath=std::string(n->activity->internalDataPath)+"/hand_landmarker.task";
- n->userData=&a;n->onAppCmd=onCommand;n->onInputEvent=onInput;if(!permission(n->activity))requestPermission(n->activity);
- bool running=true,attempted=false;
- while(running){int events=0;android_poll_source*src=nullptr;while(ALooper_pollAll(0,nullptr,&events,(void**)&src)>=0){if(src)src->process(n,src);if(n->destroyRequested){running=false;break;}}
-  if(a.windowReady){ANativeWindow_Buffer b{};if(ANativeWindow_lock(n->window,&b,nullptr)==0){a.width=b.width;a.height=b.height;ANativeWindow_unlockAndPost(n->window);}}
-  if(a.windowReady&&!a.cameraStarted&&!attempted&&permission(n->activity)){attempted=true;if(copyAsset(n->activity->assetManager,"hand_landmarker.task",c.modelPath))a.cameraStarted=startCamera(c);if(!a.cameraStarted)a.status="CAMERA START FAILED";}
-  if(a.windowReady)render(a);usleep(16000);
+extern "C" JNIEXPORT void JNICALL
+Java_com_trg_handtracking_TrackingActivity_nativeOnLandmarks(JNIEnv* env,jclass,jfloatArray coordinates,jint handCount){
+ if(!gApp||!coordinates)return;
+ int count=std::clamp((int)handCount,0,2);
+ jsize length=env->GetArrayLength(coordinates);
+ if(length<count*63)return;
+ jfloat* values=env->GetFloatArrayElements(coordinates,nullptr);
+ if(!values)return;
+ std::vector<HandPose> detected;
+ detected.reserve((size_t)count);
+ for(int n=0;n<count;n++){
+  HandPose h;
+  for(int p=0;p<21;p++){
+   size_t i=(size_t)n*63+(size_t)p*3;
+   h.points[p]={values[i],values[i+1],values[i+2]};
+  }
+  h.label=classifyHand(h);
+  detected.push_back(std::move(h));
  }
- if(c.manager||c.reader||c.device)stopCamera(c);
+ env->ReleaseFloatArrayElements(coordinates,values,JNI_ABORT);
+ {
+  std::lock_guard<std::mutex> lock(gApp->mutex);
+  gApp->hands=detected;
+ }
+ gApp->status=count?"TRACKING ACTIVE":"CAMERA ACTIVE";
+ updateModes(*gApp,detected);
+}
+
+void android_main(android_app*n){
+ app_dummy();
+ App a;
+ a.native=n;
+ a.customPath=std::string(n->activity->internalDataPath)+"/custom_pose.csv";
+ gApp=&a;
+ loadTrg(a);
+ loadCustom(a);
+ nextTarget(a);
+ n->userData=&a;
+ n->onAppCmd=onCommand;
+ n->onInputEvent=onInput;
+ bool running=true;
+ while(running){
+  int events=0;
+  android_poll_source*src=nullptr;
+  while(ALooper_pollAll(0,nullptr,&events,(void**)&src)>=0){
+   if(src)src->process(n,src);
+   if(n->destroyRequested){running=false;break;}
+  }
+  if(a.windowReady){
+   ANativeWindow_Buffer b{};
+   if(ANativeWindow_lock(n->window,&b,nullptr)==0){
+    a.width=b.width;
+    a.height=b.height;
+    ANativeWindow_unlockAndPost(n->window);
+   }
+   render(a);
+  }
+  usleep(16000);
+ }
+ gApp=nullptr;
 }
