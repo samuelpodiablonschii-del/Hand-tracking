@@ -125,7 +125,7 @@ static void render(App&a){
  if(ANativeWindow_lock(a.native->window,&b,nullptr)!=0)return;
  a.width=b.width;a.height=b.height;
  const int w=b.width,h=b.height;
- const int unit=std::clamp(std::min(w,h)/420,2,5);
+ const int unit=std::clamp(std::min(w,h)/360,3,6);
  const uint32_t bg=rgba(8,7,18),panel=rgba(24,18,42),panel2=rgba(34,24,58);
  const uint32_t purple=rgba(177,111,255),pink=rgba(255,104,210),white=rgba(250,247,255),muted=rgba(166,154,190),green=rgba(100,245,190);
  box(b,0,0,w,h,bg);
@@ -261,7 +261,7 @@ void android_main(android_app*n){
    if(n->destroyRequested){running=false;break;}
   }
   if(a.windowReady) render(a);
-  usleep(16000);
+  usleep(33000);
  }
  gApp.store(nullptr);
 }
