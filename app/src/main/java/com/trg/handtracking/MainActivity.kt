@@ -298,8 +298,8 @@ class MainActivity : ComponentActivity() {
     if(currentMode == "GAME") {
      val secondsLeft = ((if(gameType==2) 30L else 45L) - (SystemClock.uptimeMillis() - gameStartedAt) / 1000L).coerceAtLeast(0L)
      if(secondsLeft == 0L) gameActive = false
-     result.text = if(gameActive) "SHOW: " + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
-     status.text = if(gameActive) "GAME • SCORE $gameScore • " + secondsLeft + "s LEFT" else "ROUND COMPLETE • SCORE $gameScore"
+     result.text = if(gameActive) (if(gameType==1) "BOTH HANDS: " else "SHOW: ") + gameTargets[gameTargetIndex] else "TIME UP • SCORE $gameScore"
+     status.text = if(gameActive) arrayOf("SPELL SPRINT","MIRROR MATCH","QUICK DRAW")[gameType] + " • SCORE $gameScore • " + secondsLeft + "s LEFT" else "ROUND COMPLETE • SCORE $gameScore"
     } else {
      result.text = "SHOW YOUR HAND"
      status.text = if(currentMode == "MAGIC") "MAGIC • SHOW A GESTURE" else "CAMERA LIVE • NO HAND DETECTED"
@@ -515,10 +515,7 @@ class HandOverlay(context: android.content.Context) : View(context) {
 
  private fun drawMagicSpell(canvas: Canvas, px: (Int)->Float, py: (Int)->Float) {
   val now=SystemClock.uptimeMillis()
-  if(holeState==2 || holeState==3) {
-   drawBlackHole(canvas,holeX,holeY,holeX,holeY)
-   return
-  }
+  if(holeState==2 || holeState==3) return
   when(magicGesture) {
    "POINT" -> drawPointBeam(canvas,px,py)
    "OK" -> drawBlackHole(canvas,px(4),py(4),px(8),py(8))
@@ -626,9 +623,10 @@ class HandOverlay(context: android.content.Context) : View(context) {
     }
    }
    if(magicEnabled) {
-    drawMagicSpell(canvas,::x,::y)
+    drawMagicSpell(canvas,{ i -> x(i) },{ i -> y(i) })
    }
   }
+  if(magicEnabled && (holeState==2 || holeState==3)) drawBlackHole(canvas,holeX,holeY,holeX,holeY)
   if(magicEnabled && (hands.isNotEmpty() || holeState==2 || holeState==3)) postInvalidateOnAnimation()
  }
 }
