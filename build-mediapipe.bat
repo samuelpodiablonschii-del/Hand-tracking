@@ -9,6 +9,7 @@ if exist "%MP_LIB%" if exist "%MODEL%" if exist "%HEADER%" exit /b 0
 where git >nul 2>nul || (echo Git is required for the one-time MediaPipe checkout.& exit /b 1)
 where bazel >nul 2>nul || (where bazelisk >nul 2>nul || (echo Bazel or Bazelisk is required.& exit /b 1))
 if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
+if not defined ANDROID_NDK_HOME if exist "%ANDROID_HOME%\ndk\27.2.12479018" set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\27.2.12479018"
 if not defined ANDROID_NDK_HOME (echo Set ANDROID_NDK_HOME to your installed NDK.& exit /b 1)
 if not exist "%MP_DIR%\.bazelversion" (
   if exist "%MP_DIR%" rmdir /s /q "%MP_DIR%"
