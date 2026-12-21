@@ -118,6 +118,10 @@ public final class TrackingActivity extends NativeActivity {
         addContentView(root, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    public void flipCameraFromNative() {
+        runOnUiThread(this::switchCamera);
+    }
+
     private void switchCamera() {
         if (closing || cameraHandler == null) return;
         cameraFacing = cameraFacing == CameraCharacteristics.LENS_FACING_FRONT
