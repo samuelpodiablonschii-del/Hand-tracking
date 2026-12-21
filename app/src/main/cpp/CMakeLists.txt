@@ -13,6 +13,10 @@ add_library(handtracking SHARED main.cpp gesture_engine.cpp trgvm/TRG-VM.cpp)
 target_compile_definitions(handtracking PRIVATE TRGVM_EMBEDDED=1)
 target_include_directories(handtracking PRIVATE "${NATIVE_APP_GLUE}" "${CMAKE_CURRENT_SOURCE_DIR}/trgvm")
 target_compile_options(handtracking PRIVATE -Wall -Wextra -Wno-unused-parameter -fexceptions -frtti -O2)
+# NativeActivity discovers this entry point with dlsym. Force the static
+# android_native_app_glue object into the shared library so its entry point
+# is not discarded by the linker's archive dead-stripping.
+target_link_options(handtracking PRIVATE "-Wl,-u,ANativeActivity_onCreate")
 find_library(android-lib android)
 find_library(log-lib log)
 target_link_libraries(handtracking PRIVATE native_app_glue ${android-lib} ${log-lib})
