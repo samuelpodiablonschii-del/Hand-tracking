@@ -245,7 +245,7 @@ void android_main(android_app*n){
  App a;
  a.native=n;
  a.customPath=std::string(n->activity->internalDataPath)+"/custom_pose.csv";
- gApp.store(&a);
+ {std::lock_guard<std::mutex> lifetime(gAppLifetimeMutex);gApp.store(&a);}
  loadTrg(a);
  loadCustom(a);
  nextTarget(a);
@@ -263,5 +263,7 @@ void android_main(android_app*n){
   if(a.windowReady) render(a);
   usleep(33000);
  }
- gApp.store(nullptr);
+ // Wait for any in-flight JNI callback before the stack-owned App is destroyed.
+ {std::lock_guard<std::mutex> lifetime(gAppLifetimeMutex);gApp.store(nullptr);}
+ n->userData=nullptr;
 }
