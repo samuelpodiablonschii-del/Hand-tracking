@@ -14,7 +14,7 @@ if [[ ! -f "$MP_DIR/.bazelversion" ]]; then rm -rf "$MP_DIR"; git clone --depth 
 mkdir -p "$(dirname "$MP_LIB")" "$(dirname "$MODEL")"
 pushd "$MP_DIR" >/dev/null
 bazel build -c opt --config=android_arm64 --define=MEDIAPIPE_DISABLE_GPU=1 //mediapipe/tasks/c/vision/hand_landmarker:libhand_landmarker.so
-cp bazel-bin/mediapipe/tasks/c/vision/hand_landmarker/libhand_landmarker.so "../$MP_LIB"
+cp bazel-bin/mediapipe/tasks/c/vision/hand_landmarker/libhand_landmarker.so "../../$MP_LIB"
 mkdir -p ../app/src/main/cpp/third_party/mediapipe/tasks
 cp -R mediapipe/tasks/c ../app/src/main/cpp/third_party/mediapipe/tasks/
 popd >/dev/null
