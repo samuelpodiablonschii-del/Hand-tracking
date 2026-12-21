@@ -18,10 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
-import android.view.Surface;
 
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 
 import com.google.mediapipe.framework.image.BitmapImageBuilder;
 import com.google.mediapipe.framework.image.MPImage;
@@ -45,13 +42,12 @@ public final class TrackingActivity extends NativeActivity {
     private volatile boolean closing;
 
     private static native void nativeOnLandmarks(float[] coordinates, int handCount);
+    private static native void nativeOnFrame(int[] argbPixels, int width, int height);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) startTracking();
-        else ActivityCompat.requestPermissions(this,
-                new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startTracking();
+        else requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
@@ -123,8 +119,16 @@ public final class TrackingActivity extends NativeActivity {
         Image image = reader.acquireLatestImage();
         if (image == null) return;
         try {
-            Bitmap bitmap = yuvToBitmap(image);
-            if (bitmap == null || landmarker == null || closing) return;
+            Bitmap source = yuvToBitmap(image);
+            if (source == null || landmarker == null || closing) return;
+            android.graphics.Matrix transform = new android.graphics.Matrix();
+            transform.postRotate(90.0f);
+            transform.postScale(-1.0f, 1.0f);
+            Bitmap bitmap = Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), transform, true);
+            source.recycle();
+            int[] argb = new int[bitmap.getWidth() * bitmap.getHeight()];
+            bitmap.getPixels(argb, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
+            nativeOnFrame(argb, bitmap.getWidth(), bitmap.getHeight());
             MPImage mpImage = new BitmapImageBuilder(bitmap).build();
             landmarker.detectAsync(mpImage, SystemClock.uptimeMillis());
             mpImage.close();
