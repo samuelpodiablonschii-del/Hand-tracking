@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
  private var provider: ProcessCameraProvider? = null
  private var tracker: HandLandmarker? = null
  private var front = true
- private var currentMode = "SIGNS"
+ @Volatile private var currentMode = "SIGNS"
  private var candidateLabel = ""
  private var candidateFrames = 0
  private var stableLabel = ""
@@ -243,18 +243,28 @@ class MainActivity : ComponentActivity() {
   if (currentMode == "SWIPE" && points.isNotEmpty()) {
    val x = points[0][0]
    val now = SystemClock.uptimeMillis()
-   if (!previousWristX.isNaN() && now-previousWristTime in 60..650) {
+   if (previousWristX.isNaN()) {
+    previousWristX = x
+    previousWristTime = now
+   } else {
+    val elapsed = now-previousWristTime
     val dx = x-previousWristX
-    if (kotlin.math.abs(dx) > 0.22f) swipe = if(dx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
+    if (elapsed in 220..800 && kotlin.math.abs(dx) > 0.18f) {
+     swipe = if(dx > 0f) "SWIPE RIGHT" else "SWIPE LEFT"
+     previousWristX = x
+     previousWristTime = now
+    } else if (elapsed > 800) {
+     previousWristX = x
+     previousWristTime = now
+    }
    }
-   previousWristX = x
-   previousWristTime = now
   }
 
   runOnUiThread {
    if(isFinishing || isDestroyed) return@runOnUiThread
    overlay.hands = points
    overlay.magicEnabled = currentMode == "MAGIC"
+   overlay.magicGesture = stableLabel
    overlay.invalidate()
    if (labels.isEmpty()) {
     result.text = "SHOW YOUR HAND"
@@ -327,6 +337,7 @@ private class HandOverlay(context: android.content.Context) : View(context) {
  var hands: List<FloatArray> = emptyList()
  var mirrored = true
  var magicEnabled = false
+ var magicGesture = ""
  private val density = resources.displayMetrics.density
  private val shadow = Paint(3).apply { color=0x883A176B.toInt(); style=Paint.Style.STROKE; strokeWidth=8f*density; strokeCap=Paint.Cap.ROUND }
  private val bone = Paint(3).apply { style=Paint.Style.STROKE; strokeWidth=3.5f*density; strokeCap=Paint.Cap.ROUND }
@@ -363,16 +374,47 @@ private class HandOverlay(context: android.content.Context) : View(context) {
     canvas.drawCircle(x(i),y(i),radius,joint)
    }
    if(magicEnabled) {
-    val cx=x(0); val cy=y(0)
-    val maxRadius=(42f+phase*58f)*density
-    ring.alpha=(210*(1f-phase)).toInt().coerceIn(0,210)
-    canvas.drawCircle(cx,cy,maxRadius,ring)
-    canvas.drawCircle(cx,cy,maxRadius*0.68f,ring)
+    val maxRadius=(38f+phase*54f)*density
+    ring.alpha=(220*(1f-phase)).toInt().coerceIn(0,220)
+    when(magicGesture) {
+     "OPEN PALM" -> {
+      val cx=x(9); val cy=y(9)
+      canvas.drawCircle(cx,cy,maxRadius*1.35f,ring)
+      canvas.drawCircle(cx,cy,maxRadius,ring)
+     }
+     "FIST" -> {
+      val cx=x(0); val cy=y(0)
+      canvas.drawCircle(cx,cy,maxRadius,ring)
+      canvas.drawCircle(cx,cy,maxRadius*0.55f,glow)
+     }
+     "VICTORY" -> for(tip in intArrayOf(8,12)) {
+      canvas.drawCircle(x(tip),y(tip),maxRadius*0.42f,ring)
+      canvas.drawCircle(x(tip),y(tip),maxRadius*0.18f,glow)
+     }
+     "POINT" -> {
+      val sx=x(8); val sy=y(8)
+      val ex=sx+(sx-x(5))*1.8f; val ey=sy+(sy-y(5))*1.8f
+      canvas.drawLine(sx,sy,ex,ey,ring)
+      canvas.drawCircle(ex,ey,8f*density,glow)
+     }
+     "THREE" -> for(tip in intArrayOf(8,12,16)) {
+      canvas.drawCircle(x(tip),y(tip),maxRadius*0.34f,ring)
+     }
+     "OK" -> {
+      val cx=(x(4)+x(8))*0.5f; val cy=(y(4)+y(8))*0.5f
+      canvas.drawCircle(cx,cy,maxRadius,ring)
+      canvas.drawCircle(cx,cy,maxRadius*0.72f,ring)
+     }
+     else -> {
+      val cx=x(0); val cy=y(0)
+      canvas.drawCircle(cx,cy,maxRadius,ring)
+     }
+    }
     for(k in 0 until 8) {
      val angle=(k*Math.PI/4.0)+(phase*Math.PI*2.0)
      val radius=maxRadius*(0.78f+0.18f*kotlin.math.sin(phase*Math.PI*2.0+k).toFloat())
-     val px=cx+kotlin.math.cos(angle).toFloat()*radius
-     val py=cy+kotlin.math.sin(angle).toFloat()*radius
+     val px=x(0)+kotlin.math.cos(angle).toFloat()*radius
+     val py=y(0)+kotlin.math.sin(angle).toFloat()*radius
      canvas.drawCircle(px,py,(2.5f+2f*(1f-phase))*density,glow)
     }
    }
