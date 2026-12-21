@@ -99,6 +99,20 @@ class MainActivity : ComponentActivity() {
   val flipParams = FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END)
   flipParams.setMargins(dp(12),dp(90),dp(16),0); root.addView(flip,flipParams)
 
+  val skeletonToggle = TextView(this).apply {
+   text = "SKELETON: ON"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+   setTextColor(Color.WHITE); gravity = Gravity.CENTER
+   setPadding(dp(13),dp(11),dp(13),dp(11)); background = panel(0xE817102B.toInt(),24)
+   setOnClickListener {
+    overlay.showSkeleton = !overlay.showSkeleton
+    text = if(overlay.showSkeleton) "SKELETON: ON" else "SKELETON: OFF"
+    background = panel(if(overlay.showSkeleton) 0xE817102B.toInt() else 0xFF713BC2.toInt(),24)
+    overlay.invalidate()
+   }
+  }
+  val skeletonParams = FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END)
+  skeletonParams.setMargins(dp(12),dp(148),dp(16),0); root.addView(skeletonToggle,skeletonParams)
+
   val card = LinearLayout(this).apply {
    orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(13),dp(18),dp(13))
    background = panel(0xE817102B.toInt(),20)
@@ -354,6 +368,7 @@ private class HandOverlay(context: android.content.Context) : View(context) {
  private var sourceWidth = 0
  private var sourceHeight = 0
  var mirrored = true
+ var showSkeleton = true
  var magicEnabled = false
  var magicGesture = ""
  private val density = resources.displayMetrics.density
@@ -399,16 +414,18 @@ private class HandOverlay(context: android.content.Context) : View(context) {
     return (if(mirrored) 1f-mapped else mapped)*width
    }
    fun y(i:Int): Float = ((hand[i*3+1]-cropY)/visibleH).coerceIn(-0.15f,1.15f)*height
-   for(edge in edges) {
-    val a=edge[0]; val b=edge[1]; val group=edge[2]
-    canvas.drawLine(x(a),y(a),x(b),y(b),shadow)
-    bone.color = if(group==5) 0xFFE7D8FF.toInt() else fingerColors[group]
-    canvas.drawLine(x(a),y(a),x(b),y(b),bone)
-   }
-   for(i in 0 until 21) {
-    val radius = if(i==0 || i==5 || i==9 || i==13 || i==17) 6.5f*density else 4.8f*density
-    canvas.drawCircle(x(i),y(i),radius*1.8f,glow)
-    canvas.drawCircle(x(i),y(i),radius,joint)
+   if(showSkeleton) {
+    for(edge in edges) {
+     val a=edge[0]; val b=edge[1]; val group=edge[2]
+     canvas.drawLine(x(a),y(a),x(b),y(b),shadow)
+     bone.color = if(group==5) 0xFFE7D8FF.toInt() else fingerColors[group]
+     canvas.drawLine(x(a),y(a),x(b),y(b),bone)
+    }
+    for(i in 0 until 21) {
+     val radius = if(i==0 || i==5 || i==9 || i==13 || i==17) 6.5f*density else 4.8f*density
+     canvas.drawCircle(x(i),y(i),radius*1.8f,glow)
+     canvas.drawCircle(x(i),y(i),radius,joint)
+    }
    }
    if(magicEnabled) {
     val maxRadius=(38f+phase*54f)*density
