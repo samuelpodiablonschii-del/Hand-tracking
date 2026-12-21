@@ -154,6 +154,8 @@ class MainActivity : ComponentActivity() {
    if(!cameraProvider.hasCamera(selector)) { status.text = "CAMERA NOT AVAILABLE"; return }
    val cameraPreview = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
    val analysis = ImageAnalysis.Builder()
+    // MediaPipe Hand Landmarker requires RGBA_8888 input on Android.
+    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
     .setImageQueueDepth(1).build()
    analysis.setAnalyzer(executor) { image -> analyse(image) }
