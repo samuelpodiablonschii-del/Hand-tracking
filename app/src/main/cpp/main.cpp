@@ -136,9 +136,9 @@ static void render(App&a){
 }
 
 static bool createLandmarker(Camera&c){
- MpHandLandmarkerOptions o{};o.base_options.model_asset_path=c.modelPath.c_str();o.base_options.delegate=MP_DELEGATE_CPU;
- o.base_options.host_environment=MP_HOST_ENVIRONMENT_ANDROID;o.base_options.host_system=MP_HOST_SYSTEM_ANDROID;o.base_options.host_version="2";o.base_options.app_id="com.trg.handtracking";
- o.running_mode=MP_RUNNING_MODE_VIDEO;o.num_hands=2;o.min_hand_detection_confidence=.55f;o.min_hand_presence_confidence=.55f;o.min_tracking_confidence=.5f;
+ HandLandmarkerOptions o{};o.base_options.model_asset_path=c.modelPath.c_str();o.base_options.delegate=CPU;
+ o.base_options.host_environment=HOST_ENVIRONMENT_ANDROID;o.base_options.host_system=HOST_SYSTEM_ANDROID;o.base_options.host_version="2";
+ o.running_mode=VIDEO;o.num_hands=2;o.min_hand_detection_confidence=.55f;o.min_hand_presence_confidence=.55f;o.min_tracking_confidence=.5f;
  char*err=nullptr;MpStatus s=MpHandLandmarkerCreate(&o,&c.landmarker,&err);if(s!=kMpOk){c.app->status=std::string("MODEL ERROR ")+(err?err:"");std::free(err);return false;}return true;
 }
 static std::vector<uint8_t> convertYuv(Camera&c,AImage*i,int&ow,int&oh){
@@ -159,7 +159,7 @@ static void imageAvailable(void*ctx,AImageReader*r){
  auto*c=(Camera*)ctx;AImage*i=nullptr;if(AImageReader_acquireLatestImage(r,&i)!=AMEDIA_OK||!i)return;
  int w=0,h=0;auto rgb=convertYuv(*c,i,w,h);AImage_delete(i);if(rgb.empty())return;
  MpImagePtr mp=nullptr;char*err=nullptr;if(MpImageCreateFromUint8Data(kMpImageFormatSrgb,w,h,rgb.data(),(int)rgb.size(),&mp,&err)!=kMpOk){std::free(err);return;}
- MpHandLandmarkerResult result{};MpStatus status=MpHandLandmarkerDetectForVideo(c->landmarker,mp,nullptr,nowMs(),&result,&err);MpImageFree(mp);
+ HandLandmarkerResult result{};MpStatus status=MpHandLandmarkerDetectForVideo(c->landmarker,mp,nullptr,nowMs(),&result,&err);MpImageFree(mp);
  if(status!=kMpOk){c->app->status="TRACKING ERROR";std::free(err);return;}
  std::vector<HandPose>hands;
  for(uint32_t n=0;n<result.hand_landmarks_count&&n<2;n++){HandPose hnd;auto&list=result.hand_landmarks[n];for(uint32_t j=0;j<21&&j<list.landmarks_count;j++)hnd.points[j]={list.landmarks[j].x,list.landmarks[j].y,list.landmarks[j].z};
